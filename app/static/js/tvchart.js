@@ -250,8 +250,19 @@
     handle.setMarkers = (id, markers) => handle.series[id].setMarkers(markers);
     handle.destroy = () => { chart.remove(); container.innerHTML = ""; };
 
-    if (o.initialMonths) setRange(o.initialMonths, left.querySelectorAll("button")[[1, 3, 6, 12].indexOf(o.initialMonths)] || null);
-    else chart.timeScale().fitContent();
+    // Apply the initial window only once the chart has a real width: a chart created inside a
+    // hidden tab has width 0 and would otherwise keep a broken bar spacing after it is shown.
+    const applyInitial = () => {
+      if (o.initialMonths) setRange(o.initialMonths, left.querySelectorAll("button")[[1, 3, 6, 12].indexOf(o.initialMonths)] || null);
+      else chart.timeScale().fitContent();
+    };
+    if (holder.clientWidth > 0) applyInitial();
+    else if (typeof ResizeObserver !== "undefined") {
+      const ro = new ResizeObserver(() => {
+        if (holder.clientWidth > 0) { ro.disconnect(); requestAnimationFrame(applyInitial); }
+      });
+      ro.observe(holder);
+    }
     return handle;
   }
 

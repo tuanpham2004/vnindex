@@ -62,7 +62,10 @@
         <div class="card flat kpi"><span class="label">Volatility dự báo</span><div class="big-number" x-text="session ? VR.fmt.pct(session.Sigma, 3) : ''"></div></div>
         <div class="card flat kpi"><span class="label">Ngưỡng log-return</span><div class="big-number" x-text="session ? VR.fmt.pct(session.VaR_Threshold, 3) : ''"></div></div>
         <div class="card flat kpi"><span class="label">VaR bằng tiền</span><div class="big-number" x-text="session ? VR.fmt.vnd(session.VaR_VND) : ''"></div></div>
-        <div class="card flat kpi"><span class="label">Lỗ thực tế (âm = lãi)</span><div class="big-number" :class="{ risk: session && session.Violation }" x-text="session ? VR.fmt.vnd(session.Actual_Loss_VND) : ''"></div></div>
+        <div class="card flat kpi"><span class="label">Kết quả thực tế của phiên</span>
+          <div class="big-number" :class="session ? (session.Actual_Loss_VND > 0.5 ? 'pnl-loss' : (session.Actual_Loss_VND < -0.5 ? 'pnl-gain' : '')) : ''"
+               x-text="session ? (session.Actual_Loss_VND > 0.5 ? 'Lỗ ' : (session.Actual_Loss_VND < -0.5 ? 'Lãi ' : 'Hoà ')) + VR.fmt.vnd(Math.abs(session.Actual_Loss_VND)) : ''"></div>
+          <div class="sub" x-show="session && session.Violation" style="color:var(--risk)">Vượt ngưỡng VaR</div></div>
       </div>
       <div class="callout" :class="session && session.Violation ? 'risk' : ''" style="margin-top:14px" x-show="session">
         {{ icon("info") }}<span x-text="session ? 'Phiên ' + VR.fmt.date(session.Date) + (session.Violation ? ' vi phạm' : ' không vi phạm') + ' ngưỡng VaR theo lợi suất log (lợi suất thực tế ' + VR.fmt.pct(session.Actual_Return, 3) + ').' : ''"></span>

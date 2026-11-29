@@ -497,3 +497,6 @@ table.data tbody tr { cursor: pointer; }
 
 .tv { container-type: inline-size; }
 @container (max-width: 720px) { .tv-hint { display: none; } .tv-btn { padding: 4px 7px; } }
+
+.big-number.pnl-loss, .pnl-loss { color: var(--risk); }
+.big-number.pnl-gain, .pnl-gain { color: var(--ok); }
