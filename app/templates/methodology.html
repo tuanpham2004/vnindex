@@ -32,7 +32,7 @@
   <div class="grid k3">
     <div class="card">
       <h2>Biến mục tiêu</h2>
-      <p class="muted" style="margin-top:6px">Garman–Klass mở rộng, quy đổi theo hệ số Fiszeder</p>
+      <p class="muted" style="margin-top:6px;font-size:.86rem">Garman–Klass mở rộng, quy đổi theo hệ số Fiszeder</p>
       <div class="formula">v = ln(O/C₋₁)² + 0,5·ln(H/L)² − (2ln2 − 1)·ln(C/O)²
 σ_GK = √max(v, 0)
 σ_target = k · σ_GK,  k = {{ '%.4f'|format(cfg.fiszeder_scale)|replace('.', ',') }}</div>
@@ -40,7 +40,7 @@
     </div>
     <div class="card">
       <h2>Mô hình Hybrid</h2>
-      <p class="muted" style="margin-top:6px">GRU học phần dư của mô hình kinh tế lượng</p>
+      <p class="muted" style="margin-top:6px;font-size:.86rem">GRU học phần dư của mô hình kinh tế lượng</p>
       <div class="formula">residual = σ_target − σ_baseline
 σ_hybrid = max(σ_baseline + λ · residual̂, σ_min)
 σ_min = {{ cfg.min_sigma }}</div>
@@ -49,7 +49,7 @@
     </div>
     <div class="card">
       <h2>Value at Risk một phiên</h2>
-      <p class="muted" style="margin-top:6px">Giả định phân phối chuẩn có điều kiện</p>
+      <p class="muted" style="margin-top:6px;font-size:.86rem">Giả định phân phối chuẩn có điều kiện</p>
       <div class="formula">q = μ + Φ⁻¹(α) · σ̂
 VaR (VND) = V · max(0, −(e^q − 1))
 α = 5% (VaR 95%) hoặc 1% (VaR 99%)</div>
