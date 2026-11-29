@@ -71,7 +71,7 @@
           <svg class="jr-candle" viewBox="0 0 220 260" aria-label="Nến của phiên">
             <g x-show="j">
               <line class="prev" x1="20" x2="200" :y1="j ? cy(j.candle.prev_close) : 0" :y2="j ? cy(j.candle.prev_close) : 0"/>
-              <text class="cap" x="20" :y="j ? cy(j.candle.prev_close) - 6 : 0" x-text="j ? 'Đóng cửa trước ' + VR.fmt.num(j.candle.prev_close, 2) : ''"></text>
+              <text class="cap" x="16" :y="j ? cy(j.candle.prev_close) + (Math.abs(cy(j.candle.prev_close) - cy(j.candle.close)) < 12 ? 14 : 4) : 0" x-text="j ? 'C₋₁ ' + VR.fmt.num(j.candle.prev_close, 2) : ''"></text>
               <line class="wick" x1="110" x2="110" :y1="j ? cy(j.candle.high) : 0" :y2="j ? cy(j.candle.low) : 0"/>
               <rect class="body" x="88" width="44" :y="j ? Math.min(cy(j.candle.open), cy(j.candle.close)) : 0"
                     :height="j ? Math.max(2, Math.abs(cy(j.candle.open) - cy(j.candle.close))) : 0"
