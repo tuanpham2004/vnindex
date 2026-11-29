@@ -12,13 +12,14 @@
       var d = document.documentElement;
       if (localStorage.getItem("vnrisk.present") === "1") d.classList.add("present");
       var nav = localStorage.getItem("vnrisk.nav");
-      if (nav === "collapsed" || (nav === null && window.innerWidth < 1100)) d.classList.add("nav-collapsed");
+      if (window.innerWidth > 760 && (nav === "collapsed" || (nav === null && window.innerWidth < 1100))) d.classList.add("nav-collapsed");
     } catch (e) {}
   </script>
 </head>
 <body x-data="shell()" @keydown.window="onKey($event)">
 <div class="shell">
-  <aside class="sidebar">
+  <div class="nav-backdrop" @click="closeMenu()"></div>
+  <aside class="sidebar" @click="if ($event.target.closest('.nav a')) closeMenu()">
     <a class="brand" href="{{ base }}/" title="VN-Risk AI">
       <img class="brand-mark" src="{{ base }}/static/img/logo.svg" alt="VN-Risk AI">
       <div class="brand-text"><div class="brand-name">VN-Risk<span>AI</span></div><div class="brand-sub">Volatility &amp; Risk</div></div>
@@ -40,18 +41,24 @@
 
   <div class="main">
     <header class="topbar">
-      <div class="crumb">VN-Risk AI / <strong>{{ page.title }}</strong></div>
+      <button type="button" class="menu-btn" @click="toggleMenu()" aria-label="Mở menu">{{ icon("menu") }}</button>
+      <div class="crumb"><span class="hide-sm">VN-Risk AI / </span><strong>{{ page.title }}</strong></div>
       <div class="spacer"></div>
-      <span class="chip navy">{{ icon("calendar") }}Dữ liệu: {{ site.data_start }} – {{ site.data_end }}</span>
-      <span class="chip" :class="health.ready ? 'neutral' : (health.error ? 'risk' : 'warn loading')" x-cloak>
+      <span class="chip navy hide-sm">{{ icon("calendar") }}Dữ liệu: {{ site.data_start }} – {{ site.data_end }}</span>
+      <span class="chip hide-sm" :class="health.ready ? 'neutral' : (health.error ? 'risk' : 'warn loading')" x-cloak>
         <span class="dot"></span><span x-text="health.ready ? 'Mô hình sẵn sàng' : (health.error ? 'Lỗi tải mô hình' : 'Đang tải mô hình…')"></span>
       </span>
-      <button type="button" class="toggle" :class="{ on: present }" @click="togglePresent()" title="Phím tắt: P">
+      <button type="button" class="toggle hide-sm" :class="{ on: present }" @click="togglePresent()" title="Phím tắt: P">
         <span class="track"></span><span>Trình chiếu</span>
       </button>
     </header>
 
     <main class="content">
+      <div class="device-notice" x-show="showNotice" x-cloak role="note">
+        {{ icon("monitor") }}
+        <span>Trang được thiết kế cho <b>laptop / máy tính</b>. Trên điện thoại, biểu đồ và bảng sẽ bị thu nhỏ; hãy dùng máy tính để có trải nghiệm tốt nhất.</span>
+        <button type="button" @click="dismissNotice()">Đã hiểu</button>
+      </div>
       {% block content %}{% endblock %}
     </main>
     <footer class="footer">Đồ án tốt nghiệp Fintech · Phiên bản nghiên cứu · Dữ liệu đến {{ site.data_end }} · Không phải khuyến nghị đầu tư · Biểu đồ chuỗi thời gian: TradingView Lightweight Charts™</footer>

@@ -3,6 +3,7 @@ document.addEventListener("alpine:init", () => {
   Alpine.data("shell", () => ({
     present: document.documentElement.classList.contains("present"),
     navCollapsed: document.documentElement.classList.contains("nav-collapsed"),
+    showNotice: window.innerWidth < 900 && VR.storageGet("vnrisk.notice", "") !== "dismissed",
     health: { ready: false, loading: true, error: null },
 
     init() {
@@ -27,6 +28,10 @@ document.addEventListener("alpine:init", () => {
       VR.storageSet("vnrisk.present", this.present ? "1" : "0");
       window.dispatchEvent(new CustomEvent("vnrisk:present", { detail: this.present }));
     },
+
+    toggleMenu() { document.documentElement.classList.toggle("nav-open"); },
+    closeMenu() { document.documentElement.classList.remove("nav-open"); },
+    dismissNotice() { this.showNotice = false; VR.storageSet("vnrisk.notice", "dismissed"); },
 
     toggleNav() {
       this.navCollapsed = !this.navCollapsed;

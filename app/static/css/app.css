@@ -500,3 +500,75 @@ table.data tbody tr { cursor: pointer; }
 
 .big-number.pnl-loss, .pnl-loss { color: var(--risk); }
 .big-number.pnl-gain, .pnl-gain { color: var(--ok); }
+
+/* ---------- device notice + mobile ---------- */
+.menu-btn { display: none; border: 1px solid var(--border); background: var(--surface); border-radius: 6px; width: 36px; height: 36px; place-items: center; color: var(--ink); cursor: pointer; flex: none; }
+.nav-backdrop { display: none; }
+.device-notice { display: flex; align-items: flex-start; gap: 10px; padding: 10px 12px; margin-bottom: 14px; border: 1px solid var(--border-strong);
+  border-radius: var(--radius); background: var(--surface); font-size: .82rem; color: var(--text-2); }
+.device-notice .icon { flex: none; margin-top: 2px; color: var(--ink); }
+.device-notice b { color: var(--ink); }
+.device-notice button { margin-left: auto; flex: none; border: 0; background: var(--ink); color: var(--paper); border-radius: 6px; padding: 5px 10px; font: inherit; font-size: .78rem; font-weight: 600; cursor: pointer; }
+@media (max-width: 760px) {
+  html, body { overflow-x: hidden; }
+  .shell, html.nav-collapsed .shell { grid-template-columns: minmax(0, 1fr); }
+  .sidebar { position: fixed; left: 0; top: 0; bottom: 0; width: 264px; height: 100%; z-index: 90; transform: translateX(-102%); transition: transform .2s var(--ease); }
+  html.nav-open .sidebar { transform: none; box-shadow: 0 0 40px rgba(0,0,0,.35); }
+  html.nav-open .nav-backdrop { display: block; position: fixed; inset: 0; background: rgba(29,28,26,.45); z-index: 85; }
+  .menu-btn { display: inline-grid; }
+  .collapse-btn, .nav .key { display: none; }
+  .hide-sm { display: none !important; }
+  .topbar { padding: 0 12px; height: 52px; gap: 10px; }
+  .crumb { font-size: .95rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+  .content { padding: 14px 12px 20px; }
+  .footer { padding: 14px 12px 22px; }
+  h1 { font-size: 1.5rem; }
+  .page-head { margin-bottom: 12px; gap: 10px; }
+  .page-head p { font-size: .86rem; }
+  .eyebrow { font-size: .62rem; }
+  .stack { gap: 14px; }
+  .grid { gap: 12px; }
+  .grid.k4, .grid.k3, .grid.k2, .grid.main-side, .grid.side-main { grid-template-columns: minmax(0, 1fr); }
+  .grid.k4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .card { padding: 14px; }
+  .panel { padding: 12px; }
+  .kpi .value { font-size: 1.35rem; }
+  .kpi .sub { font-size: .72rem; }
+  .kpi-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .kpi-strip .kpi { padding: 10px 12px; }
+  .kpi-strip .kpi:last-child:nth-child(odd), .grid.k4 > :last-child:nth-child(odd) { grid-column: 1 / -1; }
+  .kpi-strip .kpi .value { font-size: 1.15rem; }
+  .kpi .label, .field > span, .label { font-size: .62rem; }
+  .big-number { font-size: 1.5rem; }
+  .hero { padding: 18px; }
+  .hero h1 { font-size: 1.7rem; }
+  .segmented { flex-wrap: wrap; }
+  .segmented button { padding: 5px 9px; }
+  .fc-bar { padding: 12px; gap: 10px; }
+  .fc-bar .field { flex: 1 1 100%; }
+  .fc-bar .input { width: 100%; }
+  .fc-bar .btn { flex: 1 1 auto; }
+  .fc-models { height: 320px; }
+  .chart { height: 260px; }
+  .chart.tall { height: 300px; }
+  .tv-holder { height: 280px !important; }
+  .tv-legend.outside .tv-date { min-width: 0; }
+  .tv-item { font-size: .7rem; }
+  .tv-ranges .tv-btn { padding: 4px 6px; }
+  table.data { font-size: .78rem; }
+  table.data th, table.data td { padding: 7px 8px; }
+  .chat { height: 72vh; min-height: 420px; }
+  .bubble { max-width: 94%; }
+  .pipe-step { flex: 1 1 45%; }
+  .pipe-body { grid-template-columns: minmax(0, 1fr); }
+  .jr-track { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .jr-controls .segmented { margin-left: 0 !important; }
+  .jr-stage { padding: 12px; }
+  .jr-heat-wrap { grid-template-columns: 76px minmax(0, 1fr); gap: 6px; }
+  .jr-feats { font-size: .58rem; }
+  .jr-heat { height: 190px; }
+  .jr-heat-axis { margin-left: 82px; flex-wrap: wrap; gap: 4px; }
+  .jr-candle { width: 180px; height: 230px; }
+  .timeline div { font-size: .66rem; padding: 0 4px; }
+  .device-notice { font-size: .78rem; }
+}

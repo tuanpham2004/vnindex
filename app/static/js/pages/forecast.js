@@ -200,12 +200,13 @@ document.addEventListener("alpine:init", () => {
       chart.off("click");
       chart.on("click", (p) => { const r = rows[p.dataIndex]; if (r) this.select(r.Model); });
       const sel = this.selected;
+      const narrow = this.$refs.models.clientWidth < 480;
       chart.setOption(Object.assign(VRCharts.base(), {
         animationDurationUpdate: REDUCED ? 0 : 250,
-        grid: { left: 8, right: 118, top: 18, bottom: 8, containLabel: true },
+        grid: { left: 8, right: narrow ? 58 : 118, top: 18, bottom: 8, containLabel: true },
         tooltip: { trigger: "item", formatter: (p) => { const r = rows[p.dataIndex]; return `<b>${r.Model}</b><br>Sigma: ${VR.fmt.pct(r.Sigma, 4)}<br>Δ: ${this.arrow(r.delta)} điểm %`; } },
-        xAxis: { type: "value", min: 0, axisLabel: { formatter: VRCharts.pctAxis(1) } },
-        yAxis: { type: "category", data: rows.map((r) => r.Model), axisLabel: { color: "#1D1C1A", fontWeight: (v) => (v === sel ? 700 : 500) },
+        xAxis: { type: "value", min: 0, splitNumber: narrow ? 2 : 5, axisLabel: { formatter: VRCharts.pctAxis(1), hideOverlap: true } },
+        yAxis: { type: "category", data: rows.map((r) => r.Model), axisLabel: { color: "#1D1C1A", fontSize: narrow ? 10 : 11, fontWeight: (v) => (v === sel ? 700 : 500) },
                  axisTick: { show: false } },
         series: [
           { type: "bar", barWidth: 2, silent: true, data: rows.map((r) => ({ value: r.Sigma, itemStyle: { color: r.Model === sel ? "#1D1C1A" : VR.MODEL_COLORS[r.Model] } })),
@@ -216,7 +217,7 @@ document.addEventListener("alpine:init", () => {
               symbolSize: r.Model === sel ? 17 : 11,
               itemStyle: { color: VR.MODEL_COLORS[r.Model], borderColor: r.Model === sel ? "#1D1C1A" : "#FBFAF7", borderWidth: r.Model === sel ? 2.5 : 2 } })),
             label: { show: true, position: "right", distance: 8, color: "#1D1C1A", fontSize: 11,
-                     formatter: (p) => { const r = rows[p.dataIndex]; return `${VR.fmt.pct(r.Sigma, 3)}  {d|${this.arrow(r.delta)}}`; },
+                     formatter: (p) => { const r = rows[p.dataIndex]; return narrow ? VR.fmt.pct(r.Sigma, 2) : `${VR.fmt.pct(r.Sigma, 3)}  {d|${this.arrow(r.delta)}}`; },
                      rich: { d: { color: "#9A968D", fontSize: 10 } } } },
         ],
       }), false);
