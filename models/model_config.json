@@ -1,0 +1,30 @@
+{
+    "features": [
+        "abs_r",
+        "EMA20_Distance",
+        "Hist",
+        "DLog_volume",
+        "RSI14",
+        "StochK14",
+        "BB_PctB20",
+        "BB_Width20"
+    ],
+    "lookback": 60,
+    "fiszeder_scale": 1.119740557976055,
+    "target_numeric_scale": 0.010036062131413798,
+    "min_sigma": 1e-05,
+    "train_end": "2022-11-16",
+    "validation_end": "2024-06-13",
+    "test_end": "2025-12-31",
+    "fiaparch_lag_count": 3991,
+    "models": [
+        "GARCH",
+        "APARCH",
+        "FIAPARCH",
+        "LSTM",
+        "GRU",
+        "GRU-APARCH",
+        "GRU-GARCH",
+        "GRU-FIAPARCH"
+    ]
+}

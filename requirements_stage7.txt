@@ -1,0 +1,2 @@
+# Only if your current Streamlit is older than 1.36.
+streamlit>=1.36,<2
