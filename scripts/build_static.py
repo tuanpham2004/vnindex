@@ -33,6 +33,19 @@ def dump(path, obj):
     path.write_text(json.dumps(obj, ensure_ascii=False, separators=(",", ":"), allow_nan=False), encoding="utf-8")
 
 
+def cpu_model():
+    """CPU model name: machines with the same instruction set can still round float32 differently."""
+    import platform
+
+    try:
+        for line in Path("/proc/cpuinfo").read_text(encoding="utf-8", errors="ignore").splitlines():
+            if line.lower().startswith("model name"):
+                return line.split(":", 1)[1].strip()
+    except OSError:
+        pass
+    return platform.processor()
+
+
 def engine_fingerprint():
     """Hash of everything that determines a forecast besides the input data."""
     h = hashlib.sha256()
@@ -47,7 +60,7 @@ def engine_fingerprint():
     import torch
 
     cap = torch.backends.cpu.get_cpu_capability() if hasattr(torch.backends.cpu, "get_cpu_capability") else ""
-    h.update(f"{platform.system()}|{platform.machine()}|{torch.__version__}|{cap}|{torch.get_num_threads()}".encode())
+    h.update(f"{platform.system()}|{platform.machine()}|{torch.__version__}|{cap}|{torch.get_num_threads()}|{cpu_model()}".encode())
     return h.hexdigest()[:20]
 
 
