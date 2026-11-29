@@ -1,0 +1,67 @@
+{% extends "base.html" %}
+{% from "partials/macros.html" import icon, note, kpi %}
+{% block content %}
+<div x-data="overviewPage()" class="stack">
+  <section class="hero">
+    <div>
+      <div class="eyebrow" style="color:#5FD0C2">Đồ án tốt nghiệp Fintech</div>
+      <h1>VN-Risk AI</h1>
+      <p>Hệ thống dự báo biến động &amp; quản trị rủi ro VN-Index: dự báo độ lệch chuẩn (sigma) phiên kế tiếp bằng 8 mô hình và dùng dự báo để tính VaR một phiên.</p>
+    </div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap">
+      <span class="chip">{{ icon("database") }}{{ site.data_start }} – {{ site.data_end }}</span>
+      <span class="chip">{{ icon("cpu") }}8 mô hình · 3 nhóm</span>
+    </div>
+  </section>
+
+  <div class="grid k4">
+    {{ kpi("VN-Index cuối kỳ", "meta ? VR.fmt.num(meta.last_close, 2) : ''", "meta ? 'Phiên ' + VR.fmt.date(meta.data_end) : ''") }}
+    {{ kpi("Volatility proxy cuối kỳ", "meta ? VR.fmt.pct(meta.last_sigma_target, 2) : ''", "'Sigma_Target (Garman–Klass mở rộng)'") }}
+    {{ kpi("Mô hình MSE thấp nhất (Test)", "ov ? ov.best_test_mse.model : ''", "ov ? 'MSE = ' + VR.fmt.sci(ov.best_test_mse.mse) : ''", text=True) }}
+    {{ kpi("Số mô hình", "'8'", "'3 kinh tế lượng · 2 học sâu · 3 hybrid'") }}
+  </div>
+
+  <div class="grid main-side">
+    <div class="card">
+      <div class="card-head"><div><h2>Diễn biến VN-Index</h2><p>12 tháng gần nhất trong dữ liệu gốc</p></div></div>
+      <div class="chart" x-ref="chart"></div>
+      {{ note("Dữ liệu lịch sử, không phải bảng giá trực tuyến.") }}
+    </div>
+    <div class="card">
+      <div class="card-head"><div><h2>Kết quả chính</h2><p>Tập Test · <span x-text="meta ? VR.fmt.date(meta.splits.test_start) + ' – ' + VR.fmt.date(meta.splits.test_end) + ' (' + meta.splits.test_sessions + ' phiên)' : ''"></span></p></div></div>
+      <template x-if="ov">
+        <ul class="result-list">
+          <li><span class="k">MSE thấp nhất</span><span class="v"><span x-text="ov.best_test_mse.model"></span><br><span class="faint num" style="font-weight:400" x-text="VR.fmt.sci(ov.best_test_mse.mse)"></span></span></li>
+          <li><span class="k">VaR 99%: tỷ lệ vi phạm gần danh nghĩa nhất</span><span class="v"><span x-text="ov.var99_closest.model"></span><br><span class="faint" style="font-weight:400" x-text="ov.var99_closest.hits + '/' + ov.var99_closest.n + ' vi phạm · kỳ vọng ' + VR.fmt.num(ov.var99_closest.expected, 1)"></span></span></li>
+          <li><span class="k">DM: Hybrid tốt hơn Baseline</span><span class="v"><span class="chip accent" x-text="ov.dm_summary.hybrid_beats_baseline + '/' + ov.dm_summary.hybrid_total + ' có ý nghĩa'"></span></span></li>
+          <li><span class="k">DM: GRU tốt hơn Hybrid</span><span class="v"><span class="chip neutral" x-text="ov.dm_summary.gru_beats_hybrid + '/' + ov.dm_summary.gru_total + ' có ý nghĩa'"></span></span></li>
+        </ul>
+      </template>
+      <template x-if="!ov"><div><div class="skeleton line"></div><div class="skeleton line"></div><div class="skeleton line"></div></div></template>
+      {{ note("Mức ý nghĩa 5%, p-value hiệu chỉnh Holm. MSE và VaR đo hai khía cạnh khác nhau; không có một mô hình tốt nhất cho mọi mục đích.") }}
+    </div>
+  </div>
+
+  <div class="grid k3">
+    <a class="card feature" href="/forecast">
+      <span class="ico">{{ icon("crosshair") }}</span>
+      <h3>Dự báo biến động T+1</h3>
+      <p class="muted" style="margin:0">Chạy 8 mô hình đã lưu, bổ sung dữ liệu OHLCV mới và mô phỏng VaR cho phiên kế tiếp.</p>
+      <span class="go">Mở dự báo {{ icon("arrow-right") }}</span>
+    </a>
+    <a class="card feature" href="/risk">
+      <span class="ico">{{ icon("shield-check") }}</span>
+      <h3>Quản trị rủi ro</h3>
+      <p class="muted" style="margin:0">VaR 95%/99%, vi phạm và kiểm định backtest trên tập Test; phân tích hiệu chỉnh Hybrid.</p>
+      <span class="go">Mở quản trị rủi ro {{ icon("arrow-right") }}</span>
+    </a>
+    <a class="card feature" href="/assistant">
+      <span class="ico">{{ icon("message-square") }}</span>
+      <h3>Trợ lý nghiên cứu</h3>
+      <p class="muted" style="margin:0">Hỏi đáp tiếng Việt dựa trên dữ liệu và mô hình; chế độ nội bộ không cần internet.</p>
+      <span class="go">Mở trợ lý {{ icon("arrow-right") }}</span>
+    </a>
+  </div>
+</div>
+{% endblock %}
+{% block scripts %}<script src="/static/js/pages/overview.js"></script>{% endblock %}

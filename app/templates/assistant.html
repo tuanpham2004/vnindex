@@ -1,0 +1,80 @@
+{% extends "base.html" %}
+{% from "partials/macros.html" import icon, note %}
+{% block content %}
+<div x-data="assistantPage()" class="stack">
+  <div class="page-head">
+    <div><div class="eyebrow">Trợ lý nghiên cứu</div><h1>{{ page.title }}</h1><p>{{ page.purpose }} Không huấn luyện lại mô hình.</p></div>
+    <span class="chip" :class="mode === 'offline' ? 'accent' : 'warn'">{{ icon("shield") }}<span x-text="mode === 'offline' ? 'Chế độ nội bộ · không cần internet' : 'Chế độ AI · gửi dữ liệu tới OpenAI'"></span></span>
+  </div>
+
+  <div class="grid side-main">
+    <aside class="card stack" style="gap:16px;align-self:start">
+      <h2>Thiết lập</h2>
+      <div class="field"><span>Chế độ</span>
+        <div class="segmented">
+          <button type="button" :class="{ on: mode === 'offline' }" @click="setMode('offline')">Nội bộ</button>
+          <button type="button" :class="{ on: mode === 'llm' }" @click="setMode('llm')" :disabled="!llmAvailable" :style="!llmAvailable ? 'opacity:.5;cursor:not-allowed' : ''" :title="llmAvailable ? 'Dùng ' + llmModel : 'Chưa bật: cần OPENAI_API_KEY trong file .env trên máy chủ'">AI (OpenAI)</button>
+        </div>
+      </div>
+      <label class="callout" x-show="mode === 'llm'" x-cloak style="cursor:pointer;align-items:flex-start">
+        <input type="checkbox" x-model="consent" style="margin-top:3px">
+        <span>Đồng ý gửi câu hỏi và kết quả công cụ tới OpenAI. Có thể phát sinh phí; không nhập thông tin cá nhân hoặc dữ liệu bí mật.</span>
+      </label>
+      <label class="field"><span>Mô hình mặc định</span>
+        <select class="input" x-model="settings.model" @change="settingsChanged()">
+          <option value="ALL">Tất cả mô hình</option>
+          <template x-for="m in VR.MODELS" :key="m"><option :value="m" x-text="m"></option></template>
+        </select>
+      </label>
+      <div class="field"><span>Độ tin cậy VaR</span>
+        <div class="segmented"><button type="button" :class="{ on: settings.confidence === 95 }" @click="settings.confidence = 95; settingsChanged()">95%</button><button type="button" :class="{ on: settings.confidence === 99 }" @click="settings.confidence = 99; settingsChanged()">99%</button></div>
+      </div>
+      <label class="field"><span>Vốn mô phỏng (VND)</span>
+        <input class="input num" inputmode="numeric" :value="capitalText" @input="onCapital($event)">
+      </label>
+      <div class="field"><span>Tập đánh giá · thước đo</span>
+        <div style="display:flex;gap:8px;flex-wrap:wrap">
+          <div class="segmented"><button type="button" :class="{ on: settings.split === 'Test' }" @click="settings.split = 'Test'; settingsChanged()">Test</button><button type="button" :class="{ on: settings.split === 'Validation' }" @click="settings.split = 'Validation'; settingsChanged()">Validation</button></div>
+          <div class="segmented"><button type="button" :class="{ on: settings.metric === 'MSE' }" @click="settings.metric = 'MSE'; settingsChanged()">MSE</button><button type="button" :class="{ on: settings.metric === 'MAE' }" @click="settings.metric = 'MAE'; settingsChanged()">MAE</button></div>
+        </div>
+      </div>
+      <label class="field"><span>Dữ liệu đã biết đến hết ngày</span>
+        <input class="input" type="date" x-model="settings.cutoff" min="{{ site.validation_end }}" :max="dataEnd" @change="settingsChanged()">
+      </label>
+      {{ note("Tham số dùng khi câu hỏi không nói rõ. Đổi thiết lập sẽ làm mới cuộc trò chuyện để không trộn kết quả từ các cutoff khác nhau.") }}
+    </aside>
+
+    <section class="card chat">
+      <div class="chat-log" x-ref="log">
+        <template x-if="!messages.length">
+          <div class="stack" style="gap:14px">
+            <div class="bubble bot">Xin chào. Tôi trả lời dựa trên kết quả nghiên cứu, mô hình đã lưu và dữ liệu đến cutoff đã chọn. Tôi không dự báo chiều giá và không đưa khuyến nghị mua bán.</div>
+            <div class="label">Câu hỏi gợi ý</div>
+            <div class="suggest">
+              <template x-for="q in examples" :key="q"><button type="button" @click="ask(q)" x-text="q"></button></template>
+            </div>
+          </div>
+        </template>
+        <template x-for="(m, i) in messages" :key="i">
+          <div class="bubble" :class="m.role === 'user' ? 'user' : ('bot' + (m.error ? ' error' : ''))">
+            <div x-html="m.role === 'user' ? VR.escapeHtml(m.content) : VR.markdown(m.content)"></div>
+            <template x-if="m.sources && m.sources.length">
+              <div class="src">{{ icon("database") }}<span x-text="'Nguồn: ' + m.sources.join('; ')"></span></div>
+            </template>
+            <template x-if="m.evidence && m.evidence.length">
+              <details><summary>Dữ liệu công cụ đã sử dụng</summary><pre x-text="JSON.stringify(m.evidence, null, 2)"></pre></details>
+            </template>
+          </div>
+        </template>
+        <div class="bubble bot typing" x-show="busy" x-cloak><span></span><span></span><span></span></div>
+      </div>
+      <form class="chat-input" @submit.prevent="ask(draft)">
+        <textarea rows="1" x-model="draft" maxlength="3000" placeholder="Nhập câu hỏi về VN-Index, volatility, VaR…" @keydown.enter="if (!$event.shiftKey) { $event.preventDefault(); ask(draft); }"></textarea>
+        <button type="button" class="btn ghost" @click="clear()" :disabled="!messages.length || busy" title="Xóa cuộc trò chuyện">{{ icon("x") }}</button>
+        <button type="submit" class="btn primary" :disabled="busy || !draft.trim()">Gửi</button>
+      </form>
+    </section>
+  </div>
+</div>
+{% endblock %}
+{% block scripts %}<script src="/static/js/pages/assistant.js"></script>{% endblock %}

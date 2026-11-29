@@ -1,0 +1,62 @@
+{% extends "base.html" %}
+{% from "partials/macros.html" import icon, note %}
+{% block content %}
+<div x-data="historicalPage()" class="stack">
+  <div class="page-head">
+    <div><div class="eyebrow">Ngoài mẫu</div><h1>{{ page.title }}</h1><p>{{ page.purpose }}</p></div>
+    <span class="chip navy" x-show="res" x-cloak>{{ icon("calendar") }}<span x-text="res ? 'Tập Test: ' + VR.fmt.date(res.test_start) + ' – ' + VR.fmt.date(res.test_end) : ''"></span></span>
+  </div>
+
+  <div class="card">
+    <div class="form-row" style="grid-template-columns:auto 1fr 1fr auto">
+      <div class="field"><span>Cửa sổ</span>
+        <div class="segmented">
+          <button type="button" :class="{ on: preset === 'all' }" @click="setPreset('all')">Toàn bộ Test</button>
+          <button type="button" :class="{ on: preset === '6m' }" @click="setPreset('6m')">6 tháng cuối</button>
+          <button type="button" :class="{ on: preset === '3m' }" @click="setPreset('3m')">3 tháng cuối</button>
+        </div>
+      </div>
+      <label class="field"><span>Từ ngày</span><input class="input" type="date" x-model="start" :min="bounds[0]" :max="bounds[1]" @change="preset = ''; load()"></label>
+      <label class="field"><span>Đến ngày</span><input class="input" type="date" x-model="end" :min="bounds[0]" :max="bounds[1]" @change="preset = ''; load()"></label>
+      <div></div>
+    </div>
+    <div class="field" style="margin-top:16px"><span>Mô hình hiển thị</span>
+      <div class="legend-row">
+        <template x-for="m in VR.MODELS" :key="m">
+          <button type="button" class="chip" :class="{ neutral: !selected.includes(m) }" :style="selected.includes(m) ? 'border-color:' + VR.MODEL_COLORS[m] + ';color:#0F172A' : 'opacity:.6'" @click="toggle(m)">
+            <i :style="'display:inline-block;width:9px;height:9px;border-radius:2px;background:' + VR.MODEL_COLORS[m]"></i><span x-text="m"></span>
+          </button>
+        </template>
+      </div>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-head"><div><h2>Sigma dự báo và Sigma_Target</h2><p>Đường đậm màu xám đậm là Sigma_Target (proxy volatility thực tế)</p></div></div>
+    <div class="chart tall" x-ref="chart"></div>
+    {{ note("Sigma_Target là proxy trong nghiên cứu, không phải volatility tiềm ẩn quan sát trực tiếp. Mỗi điểm là dự báo một phiên trước, dùng thông tin đến phiên liền trước.") }}
+  </div>
+
+  <div class="card">
+    <div class="card-head"><div><h2>Sai số trong cửa sổ</h2><p x-text="res ? VR.fmt.date(res.start) + ' – ' + VR.fmt.date(res.end) + ' · ' + (res.errors[0] ? res.errors[0].N : 0) + ' phiên · xếp theo MSE tăng dần' : ''"></p></div></div>
+    <div class="table-wrap">
+      <table class="data">
+        <thead><tr><th>#</th><th>Mô hình</th><th class="num">MSE</th><th class="num">MAE</th><th class="num">Số phiên</th></tr></thead>
+        <tbody>
+          <template x-for="(r, i) in (res ? res.errors : [])" :key="r.Model">
+            <tr>
+              <td class="muted" x-text="i + 1"></td>
+              <td><span class="model-tag"><i :style="'background:' + VR.MODEL_COLORS[r.Model]"></i><span x-text="r.Model"></span></span></td>
+              <td class="num" :class="{ best: i === 0 }" x-text="VR.fmt.sci(r.MSE)"></td>
+              <td class="num" :class="{ best: r.MAE === minMae }" x-text="VR.fmt.pct(r.MAE, 4)"></td>
+              <td class="num" x-text="r.N"></td>
+            </tr>
+          </template>
+        </tbody>
+      </table>
+    </div>
+    {{ note("Sai số tính trên volatility dạng thập phân; càng thấp càng tốt. Xếp hạng theo sai số quan sát không tự chứng minh khác biệt có ý nghĩa thống kê.") }}
+  </div>
+</div>
+{% endblock %}
+{% block scripts %}<script src="/static/js/pages/historical.js"></script>{% endblock %}

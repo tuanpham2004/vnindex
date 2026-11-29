@@ -1,0 +1,19 @@
+{% macro icon(name, cls="icon") -%}
+<svg class="{{ cls }}" aria-hidden="true"><use href="/static/vendor/lucide-sprite.svg#i-{{ name }}"></use></svg>
+{%- endmacro %}
+
+{% macro note(text) -%}
+<div class="note">{{ icon("info") }}<span>{{ text }}</span></div>
+{%- endmacro %}
+
+{% macro kpi(label, value_expr, sub_expr="", text=False) -%}
+<div class="card kpi">
+  <span class="label">{{ label }}</span>
+  <div class="value{% if text %} text{% endif %}" x-text="{{ value_expr }}"><span class="skeleton line" style="width:60%"></span></div>
+  {% if sub_expr %}<div class="sub" x-text="{{ sub_expr }}"></div>{% endif %}
+</div>
+{%- endmacro %}
+
+{% macro section_header(title, sub="") -%}
+<div class="card-head"><div><h2>{{ title }}</h2>{% if sub %}<p>{{ sub }}</p>{% endif %}</div>{{ caller() if caller else "" }}</div>
+{%- endmacro %}

@@ -1,0 +1,107 @@
+{% extends "base.html" %}
+{% from "partials/macros.html" import icon, note %}
+{% block content %}
+<div x-data="evaluationPage()" class="stack">
+  <div class="page-head">
+    <div><div class="eyebrow">Kết quả thực nghiệm</div><h1>{{ page.title }}</h1><p>{{ page.purpose }}</p></div>
+    <span class="chip neutral">{{ icon("database") }}Nguồn: results/*.csv xuất từ notebook</span>
+  </div>
+
+  <div class="tabs" role="tablist">
+    <button type="button" :class="{ on: tab === 'errors' }" @click="show('errors')">Sai số dự báo</button>
+    <button type="button" :class="{ on: tab === 'var' }" @click="show('var')">Backtest VaR</button>
+    <button type="button" :class="{ on: tab === 'dm' }" @click="show('dm')">Diebold–Mariano &amp; Holm</button>
+  </div>
+
+  <div class="stack" x-show="tab === 'errors'">
+    <div class="card">
+      <div class="card-head">
+        <div><h2 x-text="metric + ' trên tập ' + split"></h2><p x-text="'Xếp theo ' + metric + ' tăng dần · mô hình thấp nhất: ' + (view[0] ? view[0].Model : '')"></p></div>
+        <div style="display:flex;gap:10px;flex-wrap:wrap">
+          <div class="segmented"><button type="button" :class="{ on: split === 'Test' }" @click="split = 'Test'; drawErrors()">Test</button><button type="button" :class="{ on: split === 'Validation' }" @click="split = 'Validation'; drawErrors()">Validation</button></div>
+          <div class="segmented"><button type="button" :class="{ on: metric === 'MSE' }" @click="metric = 'MSE'; drawErrors()">MSE</button><button type="button" :class="{ on: metric === 'MAE' }" @click="metric = 'MAE'; drawErrors()">MAE</button></div>
+        </div>
+      </div>
+      <div class="chart" x-ref="errChart"></div>
+      {{ note("MSE/MAE tính trên volatility dạng thập phân; càng thấp càng tốt. Xếp hạng theo sai số quan sát không tự chứng minh khác biệt có ý nghĩa thống kê; đánh giá VaR là mục tiêu khác.") }}
+    </div>
+    <div class="card">
+      <div class="table-wrap">
+        <table class="data">
+          <thead><tr><th>#</th><th>Mô hình</th><th>Nhóm</th><th class="num">MSE</th><th class="num">MAE</th><th class="num">N</th></tr></thead>
+          <tbody>
+            <template x-for="(r, i) in view" :key="r.Model">
+              <tr>
+                <td class="muted" x-text="i + 1"></td>
+                <td><span class="model-tag"><i :style="'background:' + VR.MODEL_COLORS[r.Model]"></i><span x-text="r.Model"></span></span></td>
+                <td class="muted" x-text="VR.FAMILY_LABEL[VR.FAMILY[r.Model]]"></td>
+                <td class="num" :class="{ best: r.MSE === minOf('MSE') }" x-text="VR.fmt.sci(r.MSE, 4)"></td>
+                <td class="num" :class="{ best: r.MAE === minOf('MAE') }" x-text="VR.fmt.pct(r.MAE, 4)"></td>
+                <td class="num" x-text="r.N"></td>
+              </tr>
+            </template>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <div class="stack" x-show="tab === 'var'" x-cloak>
+    <div class="card">
+      <div class="card-head">
+        <div><h2 x-text="'Backtest VaR ' + confidence + '% trên tập Test'"></h2><p>Kết quả đã lưu trong results/var_backtest.csv · mức ý nghĩa 5%</p></div>
+        <div class="segmented"><button type="button" :class="{ on: confidence === 95 }" @click="confidence = 95">95%</button><button type="button" :class="{ on: confidence === 99 }" @click="confidence = 99">99%</button></div>
+      </div>
+      <div class="table-wrap">
+        <table class="data">
+          <thead><tr><th>Mô hình</th><th class="num">Vi phạm</th><th class="num">Kỳ vọng</th><th class="num">Tỷ lệ</th><th class="num">Kupiec p</th><th>Kupiec</th><th class="num">Independence p</th><th class="num">CC p</th><th>Conditional Coverage</th></tr></thead>
+          <tbody>
+            <template x-for="r in backtest" :key="r.Model">
+              <tr>
+                <td><span class="model-tag"><i :style="'background:' + VR.MODEL_COLORS[r.Model]"></i><span x-text="r.Model"></span></span></td>
+                <td class="num" x-text="r.Hits"></td>
+                <td class="num" x-text="VR.fmt.num(r.Expected_Hits, 1)"></td>
+                <td class="num" x-text="VR.fmt.pct(r.Hit_Rate, 2)"></td>
+                <td class="num" x-text="VR.fmt.p(r.Kupiec_p)"></td>
+                <td><span class="chip" :class="r.Kupiec_p_Decision === 'Bác bỏ H0' ? 'risk' : 'neutral'" x-text="r.Kupiec_p_Decision"></span></td>
+                <td class="num" x-text="VR.fmt.p(r.Independence_p)"></td>
+                <td class="num" x-text="VR.fmt.p(r.Conditional_Coverage_p)"></td>
+                <td><span class="chip" :class="r.Conditional_Coverage_p_Decision === 'Bác bỏ H0' ? 'risk' : 'neutral'" x-text="r.Conditional_Coverage_p_Decision"></span></td>
+              </tr>
+            </template>
+          </tbody>
+        </table>
+      </div>
+      {{ note("p < 0,05: bác bỏ H0. Không bác bỏ H0 không có nghĩa chứng minh mô hình đúng. Có thể tính lại và xem từng phiên tại trang Quản trị rủi ro.") }}
+    </div>
+  </div>
+
+  <div class="stack" x-show="tab === 'dm'" x-cloak>
+    <div class="card">
+      <div class="card-head"><div><h2>Kiểm định Diebold–Mariano một phía, hiệu chỉnh Holm</h2><p>H1: mô hình “tốt hơn” có loss thấp hơn mô hình tham chiếu</p></div></div>
+      <div class="callout" style="margin-bottom:14px" x-show="ev && !ev.dm_has_metric">{{ icon("info") }}<span>File DM không có cột Metric; bảng giữ nguyên nội dung đã xuất, không tự gán kiểm định cho MSE hay MAE.</span></div>
+      <div class="table-wrap">
+        <table class="data">
+          <thead><tr><th>Nhóm so sánh</th><th>Mô hình tốt hơn (H1)</th><th>Tham chiếu</th><th class="num">DM</th><th class="num">p-value</th><th class="num">p Holm</th><th>Kết luận (5%)</th></tr></thead>
+          <tbody>
+            <template x-for="(r, i) in (ev ? ev.dm : [])" :key="i">
+              <tr>
+                <td class="muted" x-text="r.Group"></td>
+                <td><span class="model-tag"><i :style="'background:' + VR.MODEL_COLORS[r.Better_Model]"></i><span x-text="r.Better_Model"></span></span></td>
+                <td><span class="model-tag"><i :style="'background:' + VR.MODEL_COLORS[r.Reference]"></i><span x-text="r.Reference"></span></span></td>
+                <td class="num" x-text="VR.fmt.num(r.DM, 4)"></td>
+                <td class="num" x-text="VR.fmt.p(r.P_Value)"></td>
+                <td class="num" x-text="VR.fmt.p(r.P_Holm)"></td>
+                <td><span class="chip" :class="r.Significant ? 'accent' : 'neutral'" x-text="r.Significant ? 'Có ý nghĩa · bác bỏ H0' : 'Không bác bỏ H0'"></span></td>
+              </tr>
+            </template>
+          </tbody>
+        </table>
+      </div>
+      {{ note("Kết luận dựa trên p-value đã hiệu chỉnh Holm trong file nguồn. Không bác bỏ H0 không đồng nghĩa hai mô hình tương đương.") }}
+      <div style="margin-top:14px"><a class="btn small" :href="dmCsv" download="dm_results.csv">{{ icon("download") }}Tải kết quả DM (CSV)</a></div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+{% block scripts %}<script src="/static/js/pages/evaluation.js"></script>{% endblock %}

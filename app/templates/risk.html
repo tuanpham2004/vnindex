@@ -1,0 +1,161 @@
+{% extends "base.html" %}
+{% from "partials/macros.html" import icon, note %}
+{% block content %}
+<div x-data="riskPage()" class="stack">
+  <div class="page-head">
+    <div><div class="eyebrow">Ngoài mẫu Test</div><h1>{{ page.title }}</h1><p>{{ page.purpose }} Giả định lợi suất log có phân phối chuẩn có điều kiện.</p></div>
+    <span class="chip navy" x-show="res" x-cloak>{{ icon("calendar") }}<span x-text="res ? 'Test: ' + VR.fmt.date(res.period[0]) + ' – ' + VR.fmt.date(res.period[1]) + ' · ' + res.summary.N + ' phiên' : ''"></span></span>
+  </div>
+
+  <div class="card">
+    <div class="form-row">
+      <label class="field"><span>Mô hình</span>
+        <select class="input" x-model="model" @change="load()">
+          <template x-for="m in VR.MODELS" :key="m"><option :value="m" x-text="m" :selected="m === model"></option></template>
+        </select>
+      </label>
+      <div class="field"><span>Độ tin cậy VaR</span>
+        <div class="segmented"><button type="button" :class="{ on: confidence === 95 }" @click="confidence = 95; load()">95%</button><button type="button" :class="{ on: confidence === 99 }" @click="confidence = 99; load()">99%</button></div>
+      </div>
+      <label class="field"><span>Vốn mô phỏng (VND)</span>
+        <input class="input num" inputmode="numeric" :value="capitalText" @input="onCapital($event)">
+      </label>
+    </div>
+    {{ note("Dữ liệu Test lịch sử, không phải dự báo thị trường hiện tại. Dự báo mới và VaR T+1 nằm ở trang Dự báo T+1.") }}
+  </div>
+
+  <div class="tabs" role="tablist">
+    <button type="button" :class="{ on: tab === 'var' }" @click="show('var')">VaR &amp; vi phạm</button>
+    <button type="button" :class="{ on: tab === 'tests' }" @click="show('tests')">Kiểm định &amp; so sánh</button>
+    <button type="button" :class="{ on: tab === 'hybrid' }" @click="show('hybrid')">Phân tích Hybrid</button>
+  </div>
+
+  <!-- Tab 1 -->
+  <div class="stack" x-show="tab === 'var'">
+    <div class="grid k4">
+      <div class="card kpi"><span class="label">Số lần vi phạm</span><div class="value" x-text="res ? res.summary.Hits + ' / ' + res.summary.N : '—'"></div><div class="sub">Lợi suất thực tế thấp hơn ngưỡng VaR</div></div>
+      <div class="card kpi"><span class="label">Số lần kỳ vọng</span><div class="value" x-text="res ? VR.fmt.num(res.summary.Expected_Hits, 1) : '—'"></div><div class="sub" x-text="res ? 'N × α = ' + res.summary.N + ' × ' + VR.fmt.pct(res.alpha, 0) : ''"></div></div>
+      <div class="card kpi"><span class="label">Tỷ lệ vi phạm</span><div class="value" x-text="res ? VR.fmt.pct(res.summary.Hit_Rate, 2) : '—'"></div><div class="sub" x-text="res ? 'Danh nghĩa ' + VR.fmt.pct(res.alpha, 0) : ''"></div></div>
+      <div class="card kpi"><span class="label">Kiểm định Kupiec (5%)</span>
+        <div style="margin-top:6px"><span class="chip" :class="res && res.kupiec_decision === 'Bác bỏ H0' ? 'risk' : 'neutral'" style="font-size:.9rem;padding:5px 12px" x-text="res ? res.kupiec_decision : '—'"></span></div>
+        <div class="sub" x-text="res ? 'p-value = ' + VR.fmt.p(res.summary.Kupiec_p) : ''"></div>
+      </div>
+    </div>
+    <div class="card">
+      <div class="card-head"><div><h2>Lợi suất thực tế và ngưỡng VaR</h2><p x-text="res ? violations + ' vi phạm · ' + res.model + ' · VaR ' + res.confidence + '%' : ''"></p></div>
+        <div class="legend-row"><span class="model-tag"><i style="background:#94A3B8"></i>Lợi suất log</span><span class="model-tag"><i style="background:#1E4E8C"></i>Ngưỡng VaR</span><span class="model-tag"><i style="background:#B91C1C;border-radius:50%"></i>Vi phạm</span></div>
+      </div>
+      <div class="chart tall" x-ref="varChart"></div>
+      {{ note("Thanh trượt chỉ thay đổi vùng hiển thị, không thay đổi các kiểm định trên toàn bộ tập Test. Kết luận Kupiec là cảnh báo từ backtest, không phải tín hiệu giao dịch; không bác bỏ H0 không chứng minh mô hình luôn chính xác.") }}
+    </div>
+    <div class="card">
+      <div class="card-head"><div><h2>Mô phỏng tại một phiên Test</h2><p>Khoản đầu tư bám sát VN-Index, vốn cố định cho mỗi phiên</p></div>
+        <div style="display:flex;gap:10px;align-items:end;flex-wrap:wrap">
+          <label class="field" style="width:200px"><span>Ngày dự báo</span>
+            <select class="input" x-model="sessionDate">
+              <template x-for="d in dates" :key="d"><option :value="d" x-text="VR.fmt.date(d)" :selected="d === sessionDate"></option></template>
+            </select>
+          </label>
+          <a class="btn" :href="exportUrl">{{ icon("download") }}Tải bảng VaR (CSV)</a>
+        </div>
+      </div>
+      <div class="grid k4" x-show="session">
+        <div class="card flat kpi"><span class="label">Volatility dự báo</span><div class="big-number" x-text="session ? VR.fmt.pct(session.Sigma, 3) : ''"></div></div>
+        <div class="card flat kpi"><span class="label">Ngưỡng log-return</span><div class="big-number" x-text="session ? VR.fmt.pct(session.VaR_Threshold, 3) : ''"></div></div>
+        <div class="card flat kpi"><span class="label">VaR bằng tiền</span><div class="big-number" x-text="session ? VR.fmt.vnd(session.VaR_VND) : ''"></div></div>
+        <div class="card flat kpi"><span class="label">Lỗ thực tế (âm = lãi)</span><div class="big-number" :class="{ risk: session && session.Violation }" x-text="session ? VR.fmt.vnd(session.Actual_Loss_VND) : ''"></div></div>
+      </div>
+      <div class="callout" :class="session && session.Violation ? 'risk' : ''" style="margin-top:14px" x-show="session">
+        {{ icon("info") }}<span x-text="session ? 'Phiên ' + VR.fmt.date(session.Date) + (session.Violation ? ' vi phạm' : ' không vi phạm') + ' ngưỡng VaR theo lợi suất log (lợi suất thực tế ' + VR.fmt.pct(session.Actual_Return, 3) + ').' : ''"></span>
+      </div>
+      {{ note("VaR không phải mức lỗ tối đa; không phải rủi ro của một danh mục cổ phiếu tùy ý.") }}
+    </div>
+  </div>
+
+  <!-- Tab 2 -->
+  <div class="stack" x-show="tab === 'tests'" x-cloak>
+    <div class="card">
+      <div class="card-head"><div><h2>Tỷ lệ vi phạm của 8 mô hình</h2><p x-text="res ? 'VaR ' + res.confidence + '% · đường nét đứt là tỷ lệ danh nghĩa ' + VR.fmt.pct(res.alpha, 0) : ''"></p></div></div>
+      <div class="chart" x-ref="hitChart"></div>
+    </div>
+    <div class="card">
+      <div class="card-head"><div><h2>So sánh 8 mô hình trên toàn bộ Test</h2><p>p-value; mức ý nghĩa 5%</p></div></div>
+      <div class="table-wrap">
+        <table class="data">
+          <thead><tr><th>Mô hình</th><th class="num">Vi phạm</th><th class="num">Kỳ vọng</th><th class="num">Tỷ lệ</th><th class="num">Binomial</th><th class="num">Kupiec</th><th class="num">Independence</th><th class="num">Cond. Coverage</th></tr></thead>
+          <tbody>
+            <template x-for="r in comparison" :key="r.Model">
+              <tr :style="r.Model === model ? 'background:var(--navy-100)' : ''">
+                <td><span class="model-tag"><i :style="'background:' + VR.MODEL_COLORS[r.Model]"></i><span x-text="r.Model"></span></span></td>
+                <td class="num" x-text="r.Hits"></td>
+                <td class="num" x-text="VR.fmt.num(r.Expected_Hits, 1)"></td>
+                <td class="num" :class="{ best: r.Model === closest }" x-text="VR.fmt.pct(r.Hit_Rate, 2)"></td>
+                <template x-for="p in ['Binomial_p','Kupiec_p','Independence_p','Conditional_Coverage_p']" :key="p">
+                  <td class="num" :style="r[p] !== null && r[p] < 0.05 ? 'color:var(--risk);font-weight:600' : ''" x-text="VR.fmt.p(r[p])"></td>
+                </template>
+              </tr>
+            </template>
+          </tbody>
+        </table>
+      </div>
+      {{ note("Giá trị màu đỏ: p < 0,05 (bác bỏ H0). In đậm: tỷ lệ vi phạm gần danh nghĩa nhất. Independence và Conditional Coverage không được tính nếu ít hơn 30 phiên hoặc 5 vi phạm (hiển thị —).") }}
+    </div>
+    <div class="card">
+      <div class="card-head"><div><h2 x-text="'Kết luận kiểm định — ' + model"></h2><p>Mức ý nghĩa 5% khác với alpha của VaR</p></div></div>
+      <div class="table-wrap">
+        <table class="data">
+          <thead><tr><th>Kiểm định</th><th>H0</th><th class="num">p-value</th><th>Kết luận (5%)</th></tr></thead>
+          <tbody>
+            <template x-for="d in (res ? res.decisions : [])" :key="d.test">
+              <tr>
+                <td style="font-weight:550" x-text="d.test"></td>
+                <td class="muted" x-text="d.h0"></td>
+                <td class="num" x-text="VR.fmt.p(d.p)"></td>
+                <td><span class="chip" :class="d.decision === 'Bác bỏ H0' ? 'risk' : 'neutral'" x-text="d.decision"></span></td>
+              </tr>
+            </template>
+          </tbody>
+        </table>
+      </div>
+      {{ note("Không bác bỏ H0 không đồng nghĩa chứng minh H0 đúng.") }}
+    </div>
+  </div>
+
+  <!-- Tab 3 -->
+  <div class="stack" x-show="tab === 'hybrid'" x-cloak>
+    <div class="card">
+      <div class="form-row">
+        <div class="field"><span>Mô hình Hybrid</span>
+          <div class="segmented">
+            <template x-for="h in ['GRU-GARCH','GRU-APARCH','GRU-FIAPARCH']" :key="h"><button type="button" :class="{ on: hybrid === h }" @click="hybrid = h; loadHybrid()" x-text="h"></button></template>
+          </div>
+        </div>
+        <label class="field"><span>Phiên Test</span>
+          <select class="input" x-model="hybridDate" @change="loadHybrid()">
+            <template x-for="d in dates" :key="d"><option :value="d" x-text="VR.fmt.date(d)" :selected="d === hybridDate"></option></template>
+          </select>
+        </label>
+      </div>
+    </div>
+    <div class="grid k4">
+      <div class="card kpi"><span class="label" x-text="'Baseline (' + (hy ? hy.baseline_model : '') + ')'"></span><div class="value" x-text="hy ? VR.fmt.pct(hy.baseline, 4) : '—'"></div></div>
+      <div class="card kpi"><span class="label">Lambda</span><div class="value" x-text="hy ? VR.fmt.num(hy.lambda, 2) : '—'"></div><div class="sub">Chọn trên Validation</div></div>
+      <div class="card kpi"><span class="label">Hiệu chỉnh quan sát</span><div class="value" x-text="hy ? (hy.correction > 0 ? '+' : '') + VR.fmt.num(hy.correction * 100, 4) : '—'"></div><div class="sub">Điểm % · Hybrid − Baseline</div></div>
+      <div class="card kpi"><span class="label">Hybrid</span><div class="value" x-text="hy ? VR.fmt.pct(hy.value, 4) : '—'"></div><div class="sub" x-text="hy ? 'Sigma_Target: ' + VR.fmt.pct(hy.sigma_target, 4) : ''"></div></div>
+    </div>
+    <div class="grid k2">
+      <div class="card">
+        <div class="card-head"><div><h2>Baseline → Hiệu chỉnh → Hybrid</h2><p x-text="hy ? 'Phiên ' + VR.fmt.date(hy.date) : ''"></p></div></div>
+        <div class="chart" x-ref="waterfall"></div>
+        {{ note("Hiệu chỉnh quan sát = Hybrid − Baseline; bằng Lambda × residual dự báo nếu không bị chặn tại sigma tối thiểu. Residual thô của phiên mới được hiển thị ở trang Dự báo T+1.") }}
+      </div>
+      <div class="card">
+        <div class="card-head"><div><h2>Chuỗi trên tập Test</h2><p>Sigma_Target, baseline và hybrid</p></div></div>
+        <div class="chart" x-ref="hybridSeries"></div>
+        {{ note("Sigma_Target là proxy volatility trong nghiên cứu, không phải volatility tiềm ẩn quan sát trực tiếp.") }}
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+{% block scripts %}<script src="/static/js/pages/risk.js"></script>{% endblock %}

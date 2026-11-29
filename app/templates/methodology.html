@@ -1,0 +1,87 @@
+{% extends "base.html" %}
+{% from "partials/macros.html" import icon, note %}
+{% block content %}
+<div class="stack">
+  <div class="page-head">
+    <div><div class="eyebrow">Phương pháp nghiên cứu</div><h1>{{ page.title }}</h1><p>{{ page.purpose }}</p></div>
+    <span class="chip neutral">{{ icon("book-open") }}Tóm tắt từ notebook nghiên cứu</span>
+  </div>
+
+  <div class="card">
+    <div class="card-head"><div><h2>Quy trình</h2><p>Từ dữ liệu giao dịch đến kiểm định rủi ro</p></div></div>
+    <div class="pipeline">
+      <div class="step"><div class="n">01</div><h3>Dữ liệu OHLCV</h3><p>VN-Index hằng ngày, {{ site.data_start }} – {{ site.data_end }}.</p></div>
+      <div class="step"><div class="n">02</div><h3>Đặc trưng ({{ cfg.lookback }}×{{ cfg.features|length }})</h3><p>{{ cfg.lookback }} phiên trước ngày mục tiêu, {{ cfg.features|length }} đặc trưng chuẩn hóa trên Train.</p></div>
+      <div class="step"><div class="n">03</div><h3>Mô hình (3 nhóm)</h3><p>Kinh tế lượng, học sâu và hybrid.</p></div>
+      <div class="step"><div class="n">04</div><h3>Sigma T+1</h3><p>Độ lệch chuẩn lợi suất phiên kế tiếp (dạng thập phân).</p></div>
+      <div class="step"><div class="n">05</div><h3>VaR một phiên</h3><p>Ngưỡng log-return 95% / 99% từ sigma dự báo.</p></div>
+      <div class="step"><div class="n">06</div><h3>Backtest</h3><p>Kupiec, Christoffersen, Diebold–Mariano + Holm.</p></div>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-head"><div><h2>Chia dữ liệu theo thời gian</h2><p>Không xáo trộn; mô hình và lambda không được tối ưu trên Test</p></div></div>
+    <div class="timeline">
+      {% for t in timeline %}<div style="width:{{ '%.2f'|format(t.width) }}%;background:{{ t.color }}" title="{{ t.name }} · {{ t.sessions }} phiên">{{ t.name }}</div>{% endfor %}
+    </div>
+    <div class="grid k3" style="margin-top:14px;gap:12px">
+      {% for t in timeline %}<div class="legend-row"><span class="model-tag"><i style="background:{{ t.color }}"></i>{{ t.name }} · {{ t.sessions }} phiên</span><span class="num">{{ t.range }}</span></div>{% endfor %}
+    </div>
+  </div>
+
+  <div class="grid k3">
+    <div class="card">
+      <h2>Biến mục tiêu</h2>
+      <p class="muted" style="margin-top:6px">Garman–Klass mở rộng, quy đổi theo hệ số Fiszeder</p>
+      <div class="formula">v = ln(O/C₋₁)² + 0,5·ln(H/L)² − (2ln2 − 1)·ln(C/O)²
+σ_GK = √max(v, 0)
+σ_target = k · σ_GK,  k = {{ '%.4f'|format(cfg.fiszeder_scale)|replace('.', ',') }}</div>
+      {{ note(notes["target"]) }}
+    </div>
+    <div class="card">
+      <h2>Mô hình Hybrid</h2>
+      <p class="muted" style="margin-top:6px">GRU học phần dư của mô hình kinh tế lượng</p>
+      <div class="formula">residual = σ_target − σ_baseline
+σ_hybrid = max(σ_baseline + λ · residual̂, σ_min)
+σ_min = {{ cfg.min_sigma }}</div>
+      <div class="legend-row" style="margin-top:10px">{% for l in lambdas %}<span class="chip neutral">{{ l.Hybrid }}: λ = {{ '%.2f'|format(l.Lambda)|replace('.', ',') }}</span>{% endfor %}</div>
+      {{ note(notes["hybrid"]) }}
+    </div>
+    <div class="card">
+      <h2>Value at Risk một phiên</h2>
+      <p class="muted" style="margin-top:6px">Giả định phân phối chuẩn có điều kiện</p>
+      <div class="formula">q = μ + Φ⁻¹(α) · σ̂
+VaR (VND) = V · max(0, −(e^q − 1))
+α = 5% (VaR 95%) hoặc 1% (VaR 99%)</div>
+      {{ note(notes["var"]) }}
+    </div>
+  </div>
+
+  <div class="grid k3">
+    <div class="card">
+      <h2>Kinh tế lượng</h2>
+      <div class="legend-row" style="margin:10px 0">
+        <span class="model-tag"><i style="background:#1E4E8C"></i>GARCH</span><span class="model-tag"><i style="background:#3B82C4"></i>APARCH</span><span class="model-tag"><i style="background:#7FB3E0"></i>FIAPARCH</span>
+      </div>
+      <p class="muted" style="font-size:.86rem">{{ notes["econometrics"] }}</p>
+    </div>
+    <div class="card">
+      <h2>Học sâu</h2>
+      <div class="legend-row" style="margin:10px 0">
+        <span class="model-tag"><i style="background:#0F766E"></i>LSTM</span><span class="model-tag"><i style="background:#14B8A6"></i>GRU</span>
+      </div>
+      <p class="muted" style="font-size:.86rem">{{ notes["features"] }}</p>
+      <div class="legend-row">{% for f in cfg.features %}<span class="chip neutral">{{ f }}</span>{% endfor %}</div>
+    </div>
+    <div class="card">
+      <h2>Đánh giá &amp; kiểm định</h2>
+      <div class="legend-row" style="margin:10px 0">
+        <span class="model-tag"><i style="background:#5B3FA8"></i>GRU-GARCH</span><span class="model-tag"><i style="background:#7C5CD6"></i>GRU-APARCH</span><span class="model-tag"><i style="background:#A78BFA"></i>GRU-FIAPARCH</span>
+      </div>
+      <p class="muted" style="font-size:.86rem">{{ notes["dm"] }}</p>
+    </div>
+  </div>
+
+  <div class="callout">{{ icon("info") }}<span>{{ notes["limits"] }}</span></div>
+</div>
+{% endblock %}

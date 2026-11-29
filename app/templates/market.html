@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+{% from "partials/macros.html" import icon, note, kpi %}
+{% block content %}
+<div x-data="marketPage()" class="stack">
+  <div class="page-head">
+    <div><div class="eyebrow">Dữ liệu thị trường</div><h1>{{ page.title }}</h1><p>{{ page.purpose }}</p></div>
+    <div class="segmented" role="group" aria-label="Khoảng thời gian">
+      <button type="button" :class="{ on: range === '1y' }" @click="load('1y')">1 năm</button>
+      <button type="button" :class="{ on: range === '3y' }" @click="load('3y')">3 năm</button>
+      <button type="button" :class="{ on: range === 'all' }" @click="load('all')">Toàn bộ</button>
+    </div>
+  </div>
+
+  <div class="grid k4">
+    {{ kpi("VN-Index cuối kỳ", "last ? VR.fmt.num(last.VN_Index, 2) : ''", "last ? 'Phiên ' + VR.fmt.date(last.Date) : ''") }}
+    {{ kpi("Thay đổi trong kỳ", "change === null ? '' : VR.fmt.pct(change, 2)", "period") }}
+    {{ kpi("Volatility proxy cuối kỳ", "last ? VR.fmt.pct(last.sigma_target, 2) : ''", "'Sigma_Target'") }}
+    {{ kpi("Số phiên hiển thị", "rows.length ? VR.fmt.int(rows.length) : ''", "'Phiên giao dịch'") }}
+  </div>
+
+  <div class="card">
+    <div class="card-head"><div><h2>Giá đóng cửa VN-Index</h2><p>Kéo thanh bên dưới để phóng to; các biểu đồ đồng bộ con trỏ.</p></div></div>
+    <div class="chart tall" x-ref="price"></div>
+  </div>
+  <div class="grid k2">
+    <div class="card"><div class="card-head"><div><h2>Khối lượng giao dịch</h2></div></div><div class="chart short" x-ref="volume"></div></div>
+    <div class="card"><div class="card-head"><div><h2>Lợi suất log</h2><p>r = ln(C<sub>t</sub> / C<sub>t−1</sub>)</p></div></div><div class="chart short" x-ref="ret"></div></div>
+  </div>
+  <div class="card">
+    <div class="card-head"><div><h2>Volatility proxy (Sigma_Target)</h2><p>Biến mục tiêu của các mô hình dự báo</p></div></div>
+    <div class="chart" x-ref="sigma"></div>
+    {{ note("Sigma_Target là proxy dựa trên ước lượng Garman–Klass mở rộng nhân hệ số Fiszeder, không phải volatility tiềm ẩn quan sát trực tiếp.") }}
+  </div>
+</div>
+{% endblock %}
+{% block scripts %}<script src="/static/js/pages/market.js"></script>{% endblock %}
