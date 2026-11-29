@@ -17,7 +17,7 @@ The UI is in Vietnamese. Data: research set 04/01/2010 – 31/12/2025, plus new 
 3. [Key results](#key-results)
 4. [Architecture](#architecture)
 5. [Data refresh (reload) cycle](#data-refresh-reload-cycle)
-6. [CI/CD](#cicd)
+6. [Pipelines and schedulers](#pipelines-and-schedulers)
 7. [MLOps: how the thesis numbers stay correct](#mlops-how-the-thesis-numbers-stay-correct)
 8. [AI assistant (Beta)](#ai-assistant-beta)
 9. [Run locally](#run-locally)
@@ -119,16 +119,106 @@ Notes:
 - If the source changes or disagrees with stored data, the workflow fails and the site keeps the last good data.
 - Scheduled runs may start 5–15 minutes late at busy times. Scheduled workflows are paused by GitHub after 60 days without repository activity; the daily data commits prevent that.
 
-## CI/CD
+## Pipelines and schedulers
 
-| Workflow | Trigger | Steps | Blocks on failure |
-|---|---|---|---|
-| `CI` (`ci.yml`) | every push and pull request | Install pinned deps (CPU torch) → `scripts/verify.py` → `pytest` (61 tests) | — (reports) |
-| `Update prices` (`update-prices.yml`) | 16:45 Mon–Fri, web button, manual | Fetch → validate → forecast sanity check → commit data → trigger `Site` and `Deploy` | commit if any check fails |
-| `Site` (`site.yml`) | push to `main`, after `Update prices`, manual | 1. Deploy the Worker (wrangler) → 2. `verify.py --models --risk` → 3. `build_static.py` → 4. `check_static.py` parity gate → 5. publish to Pages | publishing if the regression gate or the parity gate fails (the previous version stays online) |
-| `Deploy` (`deploy.yml`) | after `CI` on `main`, manual | Build and push the Docker image of the full app to `ghcr.io/tuanpham2004/vnindex` | — |
+Four GitHub Actions workflows run everything. No server or cron machine is needed; the only always-on component is the Cloudflare Worker, which only relays requests.
 
-Data commits are made by `github-actions[bot]`.
+### Overview
+
+```mermaid
+flowchart LR
+  S([Schedule<br/>16:45 Mon–Fri]) --> U
+  B([Web button<br/>via Worker]) --> U
+  M([Manual run]) --> U
+  U[Update prices] -- new sessions --> C1[(commit<br/>data/updates)]
+  C1 --> SITE
+  C1 --> DEP
+  P([Push to main]) --> CI[CI]
+  P --> SITE[Site]
+  CI -- success --> DEP[Deploy]
+  SITE --> PAGES[(GitHub Pages)]
+  SITE --> WK[(Cloudflare Worker)]
+  DEP --> GHCR[(GHCR image)]
+```
+
+### Schedules and triggers at a glance
+
+| Workflow | Scheduled | Other triggers | Concurrency | Timeout |
+|---|---|---|---|---|
+| **Update prices** (`update-prices.yml`) | `cron: "45 9 * * 1-5"` = **16:45 Vietnam time (UTC+7), Monday–Friday** | Web button (through the Worker), Actions tab, `gh workflow run` | group `update-prices`, runs queue (never cancelled) | 20 min |
+| **Site** (`site.yml`) | — | push to `main`; dispatched by *Update prices* when data changed; manual | group `pages`, runs queue (never cancelled) | 40 min (build job) |
+| **CI** (`ci.yml`) | — | push to `main`, pull requests, manual | — | 30 min |
+| **Deploy** (`deploy.yml`) | — | after *CI* succeeds on `main`; dispatched by *Update prices*; manual | — | default |
+
+Notes on the scheduler:
+- GitHub cron is in UTC. `45 9` UTC is 16:45 in Vietnam, after the 15:00 close, so the day's bar is final.
+- Scheduled runs can start 5–15 minutes late when GitHub is busy.
+- GitHub pauses scheduled workflows after 60 days without repository activity. The daily data commits keep it active; if it is ever paused, re-enable it from the Actions tab.
+- Commits pushed with the built-in `GITHUB_TOKEN` do not start other workflows. That is why *Update prices* starts *Site* and *Deploy* explicitly with `gh workflow run`.
+
+### Pipeline 1: Update prices (data ingestion)
+
+| Step | What it does | Fails / stops when |
+|---|---|---|
+| 1. Checkout, set up Python 3.13 | pip cache keyed on `requirements.txt` | — |
+| 2. Install dependencies | CPU build of torch 2.15.0, then `requirements.txt` | install error |
+| 3. Fetch and validate (`scripts/update_prices.py`) | Fetches daily VNINDEX bars from VNDirect, from 14 days before the last stored session up to today. Drops today's bar before 15:30. Then it:<ul><li>checks that the overlapping closes match the stored data;</li><li>converts new bars to the base-data convention;</li><li>validates with `normalize_market` / `append_new`;</li><li>runs the 8 models once as a forecast sanity check.</li></ul>It writes `changed`, `added` and `end` as step outputs | source unreachable or rejected; closes disagree; a bar is invalid; a forecast is not finite. Nothing is written |
+| 4. Commit data | Commits `data/updates/vnindex_updates.csv` as `github-actions[bot]` | only runs when `changed == true` |
+| 5. Rebuild website | `gh workflow run site.yml` and `gh workflow run deploy.yml` | only runs when `changed == true` |
+| 6. Summary | Writes the number of new sessions and the new end date to the run summary | — |
+
+Permissions: `contents: write` (commit), `actions: write` (start other workflows). Uses only the built-in token.
+
+### Pipeline 2: Site (build, verify, publish)
+
+| Job / step | What it does | Fails / stops when |
+|---|---|---|
+| **worker** · Deploy update relay | Writes `REPO` and `ALLOWED_ORIGIN` into `worker/wrangler.toml`, deploys with wrangler, and uploads `DISPATCH_TOKEN` as a Worker secret. Outputs the Worker URL (or the `WORKER_URL` variable) | wrangler error (skipped if `CLOUDFLARE_API_TOKEN` is missing) |
+| **build** · Regression gate | `scripts/verify.py --models --risk`: replays the 390 Test sessions (≤ 1e-7) and recomputes the VaR backtests | any mismatch |
+| **build** · Build site | `scripts/build_static.py`. Starts the FastAPI app in-process and saves its API responses as JSON: meta, overview, market, historical, evaluation, risk (8 models × 2 levels), hybrid, assistant data, session journeys, and T+1 for every cutoff. Cutoff forecasts are reused from the live site's `forecast.json` when the fingerprint matches, so only new days are computed. It then renders the 8 pages with `base=/vnindex` and copies the static assets | any API error |
+| **build** · Parity gate | `scripts/check_static.py`: serves the built site, opens it in headless Chrome and compares 198 requests with the FastAPI app | any difference |
+| **build** · Upload artifact | `actions/upload-pages-artifact` | — |
+| **deploy** · Publish | `actions/deploy-pages` to the `github-pages` environment | Pages not enabled |
+
+If any step fails, nothing is published and the previous version of the site stays online.
+
+Permissions: `contents: read`, `pages: write`, `id-token: write`. Secrets: `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`, `DISPATCH_TOKEN`.
+
+Typical duration: about 3 minutes when forecasts are reused, about 5–6 minutes when all 614 cutoffs are recomputed (new runner CPU type or a model/code change).
+
+### Pipeline 3: CI (tests)
+
+Installs the pinned environment (CPU torch), then runs `scripts/verify.py` (all checks) and `pytest` (61 tests: regression gate, every API endpoint, the updater, data refresh, journeys). It reports only: it does not block publishing by itself. The same regression gate also runs inside *Site*.
+
+### Pipeline 4: Deploy (Docker image)
+
+Builds the Dockerfile (full FastAPI app with CPU torch) using the GitHub Actions cache, and pushes `ghcr.io/tuanpham2004/vnindex:latest` and `:<commit sha>`. It runs only after a successful *CI* on `main`, when dispatched by *Update prices*, or by hand.
+
+### Runtime "schedulers" inside the apps
+
+| Where | What | Why |
+|---|---|---|
+| FastAPI app, at startup | Loads models in a background thread, then **pre-computes the last 60 T+1 forecasts** (newest first). Disable with `VNRISK_WARMUP=0` | The *Dự báo T+1* page is instant on first open |
+| FastAPI app, at shutdown | Stops the warm-up and waits for the loader thread | Avoids torch being torn down mid-call |
+| Cloudflare Worker | Starts *Update prices* at most once per 5 minutes (it checks recent runs on GitHub, so it needs no extra storage) | Prevents button spam |
+| Cloudflare Worker | Beta AI: 15 questions per 10 minutes per visitor; the Workers AI free allocation resets at 00:00 UTC | Keeps the free quota available |
+| Browser (static site) | After "Cập nhật giá mới nhất", polls the run status every 5 s; when data changed, polls `data/meta.json` every 10 s until the rebuilt site is live (up to 15 min) | The page refreshes itself without a manual reload |
+
+### Run or inspect a pipeline manually
+
+From the repository's **Actions** tab: pick the workflow, then click **Run workflow** (branch `main`).
+
+With the GitHub CLI:
+
+```powershell
+gh workflow run update-prices.yml -R tuanpham2004/vnindex     # fetch new sessions now
+gh workflow run site.yml -R tuanpham2004/vnindex              # rebuild and republish the site
+gh run list -R tuanpham2004/vnindex --limit 10                # recent runs and their status
+gh run watch <run-id> -R tuanpham2004/vnindex                 # follow one run
+gh run view <run-id> -R tuanpham2004/vnindex --log-failed     # logs of failed steps
+```
+
+Each *Update prices* run writes its result (new sessions, data end date) to the run summary. Each *Site* run logs how many cutoffs were reused and the parity result (`PASS: static site matches the server on N requests`).
 
 ## MLOps: how the thesis numbers stay correct
 
