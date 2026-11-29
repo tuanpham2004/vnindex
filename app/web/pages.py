@@ -9,6 +9,21 @@ templates = Jinja2Templates(directory=ROOT / "app" / "templates")
 # Globals let the same templates render the server app (base "") and the static GitHub Pages site.
 templates.env.globals.update(base="", static_site=False, worker_url=None)
 
+
+def _asset_version():
+    """Short content hash of app/static: appended to CSS/JS URLs so a new deploy is never served from cache."""
+    import hashlib
+
+    h = hashlib.sha256()
+    for path in sorted((ROOT / "app" / "static").rglob("*")):
+        if path.is_file():
+            h.update(path.relative_to(ROOT).as_posix().encode())
+            h.update(path.read_bytes())
+    return h.hexdigest()[:10]
+
+
+templates.env.globals["asset_version"] = _asset_version()
+
 PAGES = [
     {"key": "overview", "path": "/", "title": "Tổng quan", "icon": "layout-dashboard", "group": "Tổng quan",
      "purpose": "Hệ thống dự báo biến động & quản trị rủi ro VN-Index"},

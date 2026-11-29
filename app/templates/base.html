@@ -6,7 +6,7 @@
   <title>{{ page.title }} · VN-Risk AI</title>
   <link rel="icon" href="{{ base }}/static/img/favicon-v2.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="{{ base }}/static/img/favicon-v2.svg">
-  <link rel="stylesheet" href="{{ base }}/static/css/app.css">
+  <link rel="stylesheet" href="{{ base }}/static/css/app.css?v={{ asset_version }}">
   <script>
     try {
       var d = document.documentElement;
@@ -60,15 +60,15 @@
 <div class="toast-host" id="toasts" aria-live="polite"></div>
 <script>window.VNRISK = { base: {{ base | tojson }}, static: {{ static_site | tojson }}, workerUrl: {{ worker_url | tojson }} };
   window.VNRISK_PAGES = {{ pages | map(attribute="path") | list | tojson }}.map(function (p) { return window.VNRISK.base + p; });</script>
-<script src="{{ base }}/static/vendor/echarts.min.js"></script>
-<script src="{{ base }}/static/vendor/lightweight-charts.js"></script>
-<script src="{{ base }}/static/js/api.js"></script>
-{% if static_site %}<script src="{{ base }}/static/js/static-api.js"></script>
-<script src="{{ base }}/static/js/assistant-offline.js"></script>{% endif %}
-<script src="{{ base }}/static/js/charts.js"></script>
-<script src="{{ base }}/static/js/tvchart.js"></script>
-<script src="{{ base }}/static/js/shell.js"></script>
+<script src="{{ base }}/static/vendor/echarts.min.js?v={{ asset_version }}"></script>
+<script src="{{ base }}/static/vendor/lightweight-charts.js?v={{ asset_version }}"></script>
+<script src="{{ base }}/static/js/api.js?v={{ asset_version }}"></script>
+{% if static_site %}<script src="{{ base }}/static/js/static-api.js?v={{ asset_version }}"></script>
+<script src="{{ base }}/static/js/assistant-offline.js?v={{ asset_version }}"></script>{% endif %}
+<script src="{{ base }}/static/js/charts.js?v={{ asset_version }}"></script>
+<script src="{{ base }}/static/js/tvchart.js?v={{ asset_version }}"></script>
+<script src="{{ base }}/static/js/shell.js?v={{ asset_version }}"></script>
 {% block scripts %}{% endblock %}
-<script defer src="{{ base }}/static/vendor/alpine.min.js"></script>
+<script defer src="{{ base }}/static/vendor/alpine.min.js?v={{ asset_version }}"></script>
 </body>
 </html>

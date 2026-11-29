@@ -134,4 +134,4 @@
   {{ note("Dự báo độ lớn biến động, không dự báo chiều tăng/giảm. Mỗi điểm trên biểu đồ theo thời gian là dự báo T+1 dùng đúng dữ liệu đã biết tại ngày cutoff đó. Bấm một ngày để xem lại, “Về mới nhất” để quay về. Phím Esc: thu nhỏ khung đang phóng to.") }}
 </div>
 {% endblock %}
-{% block scripts %}<script src="{{ base }}/static/vendor/motion.js"></script><script src="{{ base }}/static/js/pages/forecast.js"></script>{% endblock %}
+{% block scripts %}<script src="{{ base }}/static/vendor/motion.js?v={{ asset_version }}"></script><script src="{{ base }}/static/js/pages/forecast.js?v={{ asset_version }}"></script>{% endblock %}

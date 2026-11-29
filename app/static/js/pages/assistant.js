@@ -27,8 +27,8 @@ document.addEventListener("alpine:init", () => {
       this.llmAvailable = cfg.static ? Boolean(cfg.workerUrl) : meta.llm_available;
       this.aiProvider = cfg.static ? "Cloudflare Workers AI" : "OpenAI";
       this.llmModel = meta.llm_model;
-      this.dataEnd = meta.data_end;
-      this.settings.cutoff = meta.data_end;
+      this.dataEnd = meta.history_end || meta.data_end;   // latest session, incl. appended updates
+      this.settings.cutoff = this.dataEnd;
     },
 
     setMode(m) {
