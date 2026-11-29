@@ -191,7 +191,11 @@
     const question = String(body.question || "").trim();
     const [meta, data, fc] = await Promise.all([api.loadMeta(), api.load("assistant.json"), api.forecastAt(body.cutoff || null)]);
     const forecast = { cutoff: fc.key, mu: fc.item.mu, rows: fc.rows };
-    const context = buildContext(question, body, data, forecast, meta);
+    // Amounts and confidence written in the question win over the side-panel defaults.
+    const parsed = route(question, data.notes, body.model || "ALL", body.confidence || 99,
+      body.capital === undefined ? 100000000 : Number(body.capital), body.split || "Test", body.metric || "MSE");
+    const settings = parsed ? Object.assign({}, body, { capital: parsed.capital, confidence: parsed.confidence }) : body;
+    const context = buildContext(question, settings, data, forecast, meta);
     const history = (body.chat_history || []).slice(-4);
     let res, out;
     try {
