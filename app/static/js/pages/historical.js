@@ -1,3 +1,4 @@
+let histChart = null; // outside Alpine state
 document.addEventListener("alpine:init", () => {
   Alpine.data("historicalPage", () => ({
     res: null,
@@ -48,25 +49,13 @@ document.addEventListener("alpine:init", () => {
     },
 
     draw() {
+      if (histChart) histChart.destroy();
       const rows = this.res.rows;
-      const series = this.res.models.map((m) => ({
-        name: m, type: "line", showSymbol: false, data: VRCharts.pairs(rows, m),
-        lineStyle: { width: 1.4, color: VR.MODEL_COLORS[m] }, itemStyle: { color: VR.MODEL_COLORS[m] }, z: 2,
-      }));
-      series.unshift({
-        name: "Sigma_Target", type: "line", showSymbol: false, data: VRCharts.pairs(rows, "Sigma_Target"),
-        lineStyle: { width: 2.4, color: VR.MODEL_COLORS.Sigma_Target, opacity: .55 }, itemStyle: { color: VR.MODEL_COLORS.Sigma_Target }, z: 1,
+      histChart = VRTV.create(this.$refs.chart, {
+        format: "pct", digits: 2, height: 440, ranges: true, title: "Sigma dự báo và Sigma_Target trên tập Test", filename: "du-bao-lich-su",
+        series: [VRTV.modelSeries(rows, "Sigma_Target", { name: "Sigma_Target", width: 1.6, color: "rgba(29,28,26,.5)" })]
+          .concat(this.res.models.map((m) => VRTV.modelSeries(rows, m))),
       });
-      const chart = VRCharts.init(this.$refs.chart);
-      chart.setOption(Object.assign(VRCharts.base(), {
-        grid: { left: 12, right: 18, top: 40, bottom: 56, containLabel: true },
-        legend: { top: 0, left: 0 },
-        tooltip: VRCharts.axisTooltip((v) => VR.fmt.pct(v, 3)),
-        xAxis: { type: "time", axisLabel: { formatter: VRCharts.dateAxis } },
-        yAxis: { type: "value", axisLabel: { formatter: VRCharts.pctAxis(1) } },
-        dataZoom: [{ type: "inside" }, { type: "slider", height: 22, bottom: 8 }],
-        series,
-      }), true);
     },
   }));
 });

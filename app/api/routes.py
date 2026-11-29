@@ -3,6 +3,7 @@ import io
 import json
 import math
 import platform
+from statistics import NormalDist
 from functools import lru_cache
 from importlib import metadata
 
@@ -182,6 +183,7 @@ def meta():
         "last_close": float(last.VN_Index),
         "last_sigma_target": float(last.sigma_target),
         "history_end": f"{last.Date:%Y-%m-%d}",
+        "z": {str(c): NormalDist().inv_cdf(1 - c / 100) for c in (95, 99)},  # same expression as calculate_var
         "llm_available": bool(config.OPENAI_API_KEY),
         "llm_model": config.OPENAI_MODEL,
     }
@@ -367,6 +369,105 @@ async def forecast(file: UploadFile | None = File(None), cutoff: str | None = Fo
             "uploaded_sessions": added,
             "sessions_used": int(len(history)),
         }
+
+    return await run_in_threadpool(work)
+
+
+@router.get("/forecast/history")
+async def forecast_history(n: int = Query(60, ge=2, le=250), cutoff: str = ""):
+    """T+1 forecasts for the last `n` cutoffs up to `cutoff` (each one uses only data known at that cutoff)."""
+
+    def work():
+        history = apply_cutoff(state.history, cutoff) if cutoff else state.history
+        items = []
+        for day in state.recent_cutoffs(history, n):
+            table, mu, effective = state.forecast(history.loc[:day])
+            items.append({"cutoff": effective, "mu": float(mu),
+                          "rows": [[r["Model"], r["Sigma"], r["Baseline"], r["Residual"], r["Lambda"]] for r in records(table)]})
+        return {"columns": ["Model", "Sigma", "Baseline", "Residual", "Lambda"], "items": items}
+
+    return await run_in_threadpool(work)
+
+
+@lru_cache(maxsize=1)
+def journey_dates():
+    """A handful of Test sessions that tell different stories, for the Methodology demo."""
+    df = test_frame()
+    var99 = historical_var(df, "GRU-FIAPARCH", 0.01, min_sigma())
+    picks = [
+        (df.Date.iloc[-1], "Phiên cuối tập Test"),
+        (df.loc[df.Actual_Return.idxmin(), "Date"], "Phiên giảm mạnh nhất"),
+        (df.loc[df.Sigma_Target.idxmax(), "Date"], "Biến động thực tế cao nhất"),
+        (var99.loc[var99.Violation, "Date"].iloc[-1], "Một phiên vi phạm VaR 99% (GRU-FIAPARCH)"),
+        (df.loc[(df.Sigma_Target - df.Sigma_Target.median()).abs().idxmin(), "Date"], "Một phiên bình thường"),
+        (df.Date.iloc[0], "Phiên đầu tập Test"),
+    ]
+    seen, out = set(), []
+    for day, label in picks:
+        key = f"{day:%Y-%m-%d}"
+        if key not in seen:
+            seen.add(key)
+            out.append({"date": key, "label": label})
+    return out
+
+
+@router.get("/journey/dates")
+def journey_index():
+    return {"dates": journey_dates()}
+
+
+@router.get("/journey")
+async def journey(date: str = ""):
+    """Everything the 'journey of one session' demo shows, read from the saved data and models."""
+
+    def work():
+        from app.services.prediction import make_features
+
+        df = test_frame()
+        day = parse_day(date) if date else df.Date.iloc[-1]
+        match = df.loc[df.Date.eq(day)]
+        if match.empty:
+            raise ApiError("Ngày đã chọn không thuộc tập Test.")
+        row = match.iloc[0]
+        engine = state.engine
+        cfg = model_config()
+        base = state.base_history
+        f = make_features(base, cfg["fiszeder_scale"])
+        pos = f.index.get_loc(day)
+        cur, prev = f.iloc[pos], f.iloc[pos - 1]
+        lookback, feats = cfg["lookback"], cfg["features"]
+        window = f.iloc[pos - lookback:pos][feats]
+        scaled = engine.scaler.transform(window.to_numpy(dtype=np.float32))
+        overnight = float(np.log(cur.Open / prev.VN_Index))
+        high_low = float(np.log(cur.High / cur.Low))
+        close_open = float(np.log(cur.VN_Index / cur.Open))
+        models = {m: float(row[m]) for m in MODELS}
+        hybrids = []
+        for h in ("GRU-GARCH", "GRU-APARCH", "GRU-FIAPARCH"):
+            b = h[4:]
+            hybrids.append({"hybrid": h, "baseline_model": b, "baseline": float(row[b]), "value": float(row[h]),
+                            "correction": float(row[h]) - float(row[b]),
+                            "lambda": float(data.lambdas().set_index("Hybrid").loc[h, "Lambda"])})
+        var = {}
+        for conf in (95, 99):
+            alpha = (100 - conf) / 100
+            var[str(conf)] = {m: {"threshold": float(t.VaR_Threshold), "violation": bool(t.Violation)}
+                              for m in MODELS for t in [historical_var(match, m, alpha, min_sigma()).iloc[0]]}
+        return clean({
+            "date": f"{day:%Y-%m-%d}", "prev_date": f"{f.index[pos - 1]:%Y-%m-%d}",
+            "candle": {"open": float(cur.Open), "high": float(cur.High), "low": float(cur.Low), "close": float(cur.VN_Index),
+                       "prev_close": float(prev.VN_Index), "volume": float(cur.Volume)},
+            "gk": {"overnight": overnight, "high_low": high_low, "close_open": close_open,
+                   "variance": float(cur.gk_variance_daily), "sigma_gk": float(cur.sigma_gk),
+                   "fiszeder_scale": float(cfg["fiszeder_scale"]), "sigma_target": float(row.Sigma_Target)},
+            "window": {"features": feats, "start": f"{window.index[0]:%Y-%m-%d}", "end": f"{window.index[-1]:%Y-%m-%d}",
+                       "raw": [[float(v) for v in r] for r in window.to_numpy(dtype=float)],
+                       "scaled": [[float(v) for v in r] for r in scaled]},
+            "models": models, "hybrids": hybrids,
+            "actual_return": float(row.Actual_Return), "rolling_mean": float(row.rolling_mean),
+            "sigma_target": float(row.Sigma_Target), "var": var,
+            "splits": {"train_end": cfg["train_end"], "validation_end": cfg["validation_end"], "test_end": cfg["test_end"]},
+        })
 
     return await run_in_threadpool(work)
 

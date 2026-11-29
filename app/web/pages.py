@@ -85,11 +85,11 @@ def methodology_context():
                 int((market.Date > val_end).sum())]
     total = sum(sessions)
     timeline = [
-        {"name": "Train", "color": "#1E4E8C", "sessions": sessions[0], "width": 100 * sessions[0] / total,
+        {"name": "Train", "color": "#1D1C1A", "sessions": sessions[0], "width": 100 * sessions[0] / total,
          "range": f"{start:%d/%m/%Y} – {train_end:%d/%m/%Y}"},
-        {"name": "Validation", "color": "#0F766E", "sessions": sessions[1], "width": 100 * sessions[1] / total,
+        {"name": "Validation", "color": "#5F5C56", "sessions": sessions[1], "width": 100 * sessions[1] / total,
          "range": f"{train_end + pd.Timedelta(days=1):%d/%m/%Y} – {val_end:%d/%m/%Y}"},
-        {"name": "Test", "color": "#5B3FA8", "sessions": sessions[2], "width": 100 * sessions[2] / total,
+        {"name": "Test", "color": "#8A867E", "sessions": sessions[2], "width": 100 * sessions[2] / total,
          "range": f"{val_end + pd.Timedelta(days=1):%d/%m/%Y} – {end:%d/%m/%Y}"},
     ]
     notes = {key: text for key, _, text in NOTES}

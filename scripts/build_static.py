@@ -102,6 +102,12 @@ def build_data(client, out, worker_url, reuse_from=""):
     for hybrid in HYBRIDS:
         dump(data / "hybrid" / f"{hybrid}.json", get(client, f"/api/risk/hybrid?hybrid={hybrid}"))
 
+    # Methodology demo: the curated Test sessions.
+    index = get(client, "/api/journey/dates")
+    dump(data / "journey" / "index.json", index)
+    for item in index["dates"]:
+        dump(data / "journey" / f"{item['date']}.json", get(client, f"/api/journey?date={item['date']}"))
+
     # T+1 forecast for every possible cutoff (each session from the end of Validation to the latest).
     # An entry is reused from the previous build only if the data up to that cutoff and the
     # model/inference files are byte-identical (fingerprint), so results never go stale.

@@ -20,6 +20,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 os.environ.setdefault("KERAS_BACKEND", "torch")
 
+SITE_DIR = None
 MODELS = ["GARCH", "APARCH", "FIAPARCH", "LSTM", "GRU", "GRU-APARCH", "GRU-GARCH", "GRU-FIAPARCH"]
 QUESTIONS = [
     "Mô hình nào có MSE tốt nhất trên Test?", "MAE trên Validation xếp hạng thế nào?",
@@ -86,6 +87,10 @@ def cases(meta, forecast_dates, test_dates):
     step = max(1, len(forecast_dates) // 12)
     cutoffs = [None, "2024-06-13", "2025-06-01"] + forecast_dates[::step] + [forecast_dates[-1]]
     reqs += [("FORM", "/api/forecast", c) for c in cutoffs]
+    journeys = json.loads((Path(SITE_DIR) / "data" / "journey" / "index.json").read_text(encoding="utf-8"))["dates"]
+    reqs += [("GET", "/api/journey/dates", None)] + [("GET", f"/api/journey?date={j['date']}", None) for j in journeys]
+    reqs += [("GET", "/api/forecast/history?n=60", None), ("GET", "/api/forecast/history?n=20&cutoff=2025-06-01", None),
+             ("GET", f"/api/forecast/history?n=5&cutoff={forecast_dates[len(forecast_dates) // 2]}", None)]
     for sigma, mu, cap, conf in [(0.0115, 0.0008, 5e8, 99), (0.009954, -0.0003, 1e8, 95), (0.02, 0.0, 0, 99)]:
         reqs.append(("POST", "/api/forecast/var", {"sigma": sigma, "mu": mu, "capital": cap, "confidence": conf}))
     settings = [{}, {"model": "GRU", "confidence": 95, "capital": 250000000}, {"split": "Validation", "metric": "MAE"},
@@ -102,6 +107,8 @@ def main():
     parser.add_argument("--base", default="")
     args = parser.parse_args()
     site, base = Path(args.site), args.base.rstrip("/")
+    global SITE_DIR
+    SITE_DIR = site
     meta = json.loads((site / "data" / "meta.json").read_text(encoding="utf-8"))
     forecast_dates = json.loads((site / "data" / "forecast.json").read_text(encoding="utf-8"))["dates"]
     test_dates = [r["Date"] for r in json.loads((site / "data" / "historical.json").read_text(encoding="utf-8"))["rows"]]

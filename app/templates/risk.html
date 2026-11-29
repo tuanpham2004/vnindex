@@ -43,10 +43,9 @@
     </div>
     <div class="card">
       <div class="card-head"><div><h2>Lợi suất thực tế và ngưỡng VaR</h2><p x-text="res ? violations + ' vi phạm · ' + res.model + ' · VaR ' + res.confidence + '%' : ''"></p></div>
-        <div class="legend-row"><span class="model-tag"><i style="background:#94A3B8"></i>Lợi suất log</span><span class="model-tag"><i style="background:#1E4E8C"></i>Ngưỡng VaR</span><span class="model-tag"><i style="background:#B91C1C;border-radius:50%"></i>Vi phạm</span></div>
       </div>
-      <div class="chart tall" x-ref="varChart"></div>
-      {{ note("Thanh trượt chỉ thay đổi vùng hiển thị, không thay đổi các kiểm định trên toàn bộ tập Test. Kết luận Kupiec là cảnh báo từ backtest, không phải tín hiệu giao dịch; không bác bỏ H0 không chứng minh mô hình luôn chính xác.") }}
+      <div x-ref="varChart"></div>
+      {{ note("Chấm đỏ là phiên vi phạm. Bấm vào một ngày trên biểu đồ để xem mô phỏng phiên đó bên dưới. Zoom chỉ thay đổi vùng hiển thị, không thay đổi các kiểm định trên toàn bộ tập Test. Kết luận Kupiec là cảnh báo từ backtest, không phải tín hiệu giao dịch; không bác bỏ H0 không chứng minh mô hình luôn chính xác.") }}
     </div>
     <div class="card">
       <div class="card-head"><div><h2>Mô phỏng tại một phiên Test</h2><p>Khoản đầu tư bám sát VN-Index, vốn cố định cho mỗi phiên</p></div>
@@ -151,7 +150,7 @@
       </div>
       <div class="card">
         <div class="card-head"><div><h2>Chuỗi trên tập Test</h2><p>Sigma_Target, baseline và hybrid</p></div></div>
-        <div class="chart" x-ref="hybridSeries"></div>
+        <div x-ref="hybridSeries"></div>
         {{ note("Sigma_Target là proxy volatility trong nghiên cứu, không phải volatility tiềm ẩn quan sát trực tiếp.") }}
       </div>
     </div>

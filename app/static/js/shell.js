@@ -2,6 +2,7 @@
 document.addEventListener("alpine:init", () => {
   Alpine.data("shell", () => ({
     present: document.documentElement.classList.contains("present"),
+    navCollapsed: document.documentElement.classList.contains("nav-collapsed"),
     health: { ready: false, loading: true, error: null },
 
     init() {
@@ -27,11 +28,20 @@ document.addEventListener("alpine:init", () => {
       window.dispatchEvent(new CustomEvent("vnrisk:present", { detail: this.present }));
     },
 
+    toggleNav() {
+      this.navCollapsed = !this.navCollapsed;
+      document.documentElement.classList.toggle("nav-collapsed", this.navCollapsed);
+      VR.storageSet("vnrisk.nav", this.navCollapsed ? "collapsed" : "expanded");
+      // Charts re-measure after the sidebar transition.
+      setTimeout(() => window.dispatchEvent(new Event("resize")), 200);
+    },
+
     onKey(e) {
       if (e.ctrlKey || e.metaKey || e.altKey) return;
       const t = e.target;
       if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) return;
       if (e.key === "p" || e.key === "P") { e.preventDefault(); this.togglePresent(); return; }
+      if (e.key === "[") { e.preventDefault(); this.toggleNav(); return; }
       const n = parseInt(e.key, 10);
       const pages = window.VNRISK_PAGES || [];
       const clean = (u) => u.replace(/\/+$/, "") || "/";

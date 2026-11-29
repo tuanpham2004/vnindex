@@ -1,22 +1,165 @@
 {% extends "base.html" %}
 {% from "partials/macros.html" import icon, note %}
+{% set steps = [
+  {"t": "Dữ liệu OHLCV", "s": "VN-Index hằng ngày", "d": "Giá mở, cao, thấp, đóng cửa và khối lượng của VN-Index từ " ~ site.data_start ~ " đến " ~ site.data_end ~ ". Phiên mới được GitHub Actions bổ sung tự động, không sửa dữ liệu gốc.", "f": "Date · Open · High · Low · Close · Volume"},
+  {"t": "Đặc trưng " ~ cfg.lookback ~ "×" ~ cfg.features|length, "s": "Cửa sổ trượt", "d": "Mỗi mẫu là " ~ cfg.lookback ~ " phiên ngay trước ngày mục tiêu với " ~ cfg.features|length ~ " đặc trưng, chuẩn hoá bằng StandardScaler fit trên Train.", "f": cfg.features|join(" · ")},
+  {"t": "Mô hình 3 nhóm", "s": "8 mô hình", "d": "Kinh tế lượng (GARCH, APARCH, FIAPARCH), học sâu (LSTM, GRU) và hybrid: GRU học phần dư của mô hình kinh tế lượng.", "f": "σ_hybrid = max(σ_baseline + λ · residual̂, σ_min)"},
+  {"t": "Sigma T+1", "s": "Biến mục tiêu", "d": "Độ lệch chuẩn của lợi suất phiên kế tiếp, proxy Garman–Klass mở rộng nhân hệ số Fiszeder (k = " ~ ('%.4f'|format(cfg.fiszeder_scale))|replace('.', ',') ~ ").", "f": "σ_target = k · √max(v, 0)"},
+  {"t": "VaR một phiên", "s": "95% · 99%", "d": "Ngưỡng lợi suất log từ sigma dự báo và trung bình 60 lợi suất đã biết, giả định phân phối chuẩn có điều kiện.", "f": "q = μ + Φ⁻¹(α) · σ̂ ;  VaR = V · max(0, −(e^q − 1))"},
+  {"t": "Backtest", "s": "Kiểm định", "d": "Kupiec, Christoffersen (độc lập, conditional coverage) cho VaR; Diebold–Mariano một phía, hiệu chỉnh Holm cho sai số dự báo.", "f": "H0: tỷ lệ vi phạm = α · vi phạm độc lập · loss bằng nhau"},
+] %}
 {% block content %}
-<div class="stack">
+<div class="stack" x-data="methodPage()">
   <div class="page-head">
     <div><div class="eyebrow">Phương pháp nghiên cứu</div><h1>{{ page.title }}</h1><p>{{ page.purpose }}</p></div>
     <span class="chip neutral">{{ icon("book-open") }}Tóm tắt từ notebook nghiên cứu</span>
   </div>
 
   <div class="card">
-    <div class="card-head"><div><h2>Quy trình</h2><p>Từ dữ liệu giao dịch đến kiểm định rủi ro</p></div></div>
-    <div class="pipeline">
-      <div class="step"><div class="n">01</div><h3>Dữ liệu OHLCV</h3><p>VN-Index hằng ngày, {{ site.data_start }} – {{ site.data_end }}.</p></div>
-      <div class="step"><div class="n">02</div><h3>Đặc trưng ({{ cfg.lookback }}×{{ cfg.features|length }})</h3><p>{{ cfg.lookback }} phiên trước ngày mục tiêu, {{ cfg.features|length }} đặc trưng chuẩn hóa trên Train.</p></div>
-      <div class="step"><div class="n">03</div><h3>Mô hình (3 nhóm)</h3><p>Kinh tế lượng, học sâu và hybrid.</p></div>
-      <div class="step"><div class="n">04</div><h3>Sigma T+1</h3><p>Độ lệch chuẩn lợi suất phiên kế tiếp (dạng thập phân).</p></div>
-      <div class="step"><div class="n">05</div><h3>VaR một phiên</h3><p>Ngưỡng log-return 95% / 99% từ sigma dự báo.</p></div>
-      <div class="step"><div class="n">06</div><h3>Backtest</h3><p>Kupiec, Christoffersen, Diebold–Mariano + Holm.</p></div>
+    <div class="card-head"><div><h2>Quy trình</h2><p>Bấm vào từng bước để xem chi tiết</p></div></div>
+    <div class="pipe" x-ref="pipe">
+      {% for s in steps %}
+      <button type="button" class="pipe-step" :class="{ on: step === {{ loop.index0 }} }" @click="openStep({{ loop.index0 }})">
+        <span class="n">{{ '%02d'|format(loop.index) }}</span><span class="t">{{ s.t }}</span><span class="s">{{ s.s }}</span>
+      </button>
+      {% if not loop.last %}<svg class="pipe-link" viewBox="0 0 28 12" aria-hidden="true"><path class="ln" d="M1 6h22"/><path class="hd" d="M19 2l5 4-5 4"/></svg>{% endif %}
+      {% endfor %}
     </div>
+    <div class="pipe-detail" x-ref="detail">
+      {% for s in steps %}
+      <div x-show="step === {{ loop.index0 }}" x-cloak class="pipe-body">
+        <div><div class="label">Bước {{ '%02d'|format(loop.index) }} · {{ s.t }}</div><p style="margin:6px 0 0">{{ s.d }}</p></div>
+        <div class="formula" style="margin:0">{{ s.f }}</div>
+      </div>
+      {% endfor %}
+    </div>
+  </div>
+
+  <div class="card jr" x-data="journeyPlayer()">
+    <div class="card-head">
+      <div><h2>Hành trình của một phiên</h2><p>Mô phỏng end-to-end bằng số liệu thật của một phiên trong tập Test</p></div>
+      <label class="field" style="min-width:260px"><span>Phiên minh hoạ</span>
+        <select class="input" x-model="date" @change="loadJourney()">
+          <template x-for="d in dates" :key="d.date"><option :value="d.date" x-text="VR.fmt.date(d.date) + ' · ' + d.label"></option></template>
+        </select>
+      </label>
+    </div>
+
+    <div class="jr-controls">
+      <button type="button" class="btn primary small" @click="playing ? pause() : play()" :aria-label="playing ? 'Tạm dừng' : 'Phát'">
+        <span x-show="!playing">{{ icon("play") }} Phát</span><span x-show="playing" x-cloak>{{ icon("pause") }} Tạm dừng</span>
+      </button>
+      <button type="button" class="btn small" @click="next()" :disabled="idx >= stages.length - 1">{{ icon("skip-forward") }} Bước tiếp</button>
+      <button type="button" class="btn ghost small" @click="restart()">{{ icon("rotate-ccw") }} Từ đầu</button>
+      <div class="segmented" style="margin-left:auto">
+        <template x-for="s in [0.5, 1, 2]" :key="s"><button type="button" :class="{ on: speed === s }" @click="setSpeed(s)" x-text="VR.fmt.num(s, s % 1 ? 1 : 0) + '×'"></button></template>
+      </div>
+    </div>
+
+    <div class="jr-track">
+      <template x-for="(s, i) in stages" :key="s.key">
+        <button type="button" class="jr-tick" :class="{ done: i < idx, on: i === idx }" @click="goTo(i)">
+          <span class="bar"><i :style="i === idx ? `width:${progress * 100}%` : ''"></i></span><span class="lbl" x-text="s.title"></span>
+        </button>
+      </template>
+    </div>
+
+    <div class="jr-stage" x-ref="stage">
+      <!-- 1. candle + GK -->
+      <div class="jr-pane" data-k="candle" x-show="idx === 0">
+        <div class="jr-grid">
+          <svg class="jr-candle" viewBox="0 0 220 260" aria-label="Nến của phiên">
+            <g x-show="j">
+              <line class="prev" x1="20" x2="200" :y1="j ? cy(j.candle.prev_close) : 0" :y2="j ? cy(j.candle.prev_close) : 0"/>
+              <text class="cap" x="20" :y="j ? cy(j.candle.prev_close) - 6 : 0" x-text="j ? 'Đóng cửa trước ' + VR.fmt.num(j.candle.prev_close, 2) : ''"></text>
+              <line class="wick" x1="110" x2="110" :y1="j ? cy(j.candle.high) : 0" :y2="j ? cy(j.candle.low) : 0"/>
+              <rect class="body" x="88" width="44" :y="j ? Math.min(cy(j.candle.open), cy(j.candle.close)) : 0"
+                    :height="j ? Math.max(2, Math.abs(cy(j.candle.open) - cy(j.candle.close))) : 0"
+                    :fill="j && j.candle.close < j.candle.open ? '#B23A2E' : '#FBFAF7'" stroke="#1D1C1A" stroke-width="1.6"/>
+              <text class="cap" x="140" :y="j ? cy(j.candle.high) + 4 : 0" x-text="j ? 'H ' + VR.fmt.num(j.candle.high, 2) : ''"></text>
+              <text class="cap" x="140" :y="j ? cy(j.candle.low) + 4 : 0" x-text="j ? 'L ' + VR.fmt.num(j.candle.low, 2) : ''"></text>
+              <text class="cap" x="140" :y="j ? cy(j.candle.open) + 4 : 0" x-text="j ? 'O ' + VR.fmt.num(j.candle.open, 2) : ''"></text>
+              <text class="cap" x="16" :y="j ? cy(j.candle.close) + 4 : 0" x-text="j ? 'C ' + VR.fmt.num(j.candle.close, 2) : ''"></text>
+            </g>
+          </svg>
+          <div class="jr-calc">
+            <div class="jr-row" data-a><span>ln(O / C₋₁)²</span><b x-text="j ? sci(j.gk.overnight ** 2) : ''"></b></div>
+            <div class="jr-row" data-a><span>+ 0,5 · ln(H / L)²</span><b x-text="j ? sci(0.5 * j.gk.high_low ** 2) : ''"></b></div>
+            <div class="jr-row" data-a><span>− (2ln2 − 1) · ln(C / O)²</span><b x-text="j ? sci((2 * Math.log(2) - 1) * j.gk.close_open ** 2) : ''"></b></div>
+            <div class="jr-row sum" data-a><span>v (phương sai GK)</span><b x-text="j ? sci(j.gk.variance) : ''"></b></div>
+            <div class="jr-row" data-a><span>σ_GK = √v</span><b x-text="j ? VR.fmt.pct(j.gk.sigma_gk, 3) : ''"></b></div>
+            <div class="jr-row big" data-a><span>σ_target = k · σ_GK</span><b class="count" data-v="sigma_target"></b></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 2. feature window -->
+      <div class="jr-pane" data-k="window" x-show="idx === 1" x-cloak>
+        <div class="jr-heat-wrap">
+          <div class="jr-feats"><template x-for="f in (j ? j.window.features : [])" :key="f"><div x-text="f"></div></template></div>
+          <svg class="jr-heat" x-ref="heat" preserveAspectRatio="none" aria-label="Cửa sổ 60 phiên × 8 đặc trưng đã chuẩn hoá"></svg>
+        </div>
+        <div class="jr-heat-axis"><span x-text="j ? VR.fmt.date(j.window.start) : ''"></span><span class="brace" data-a>60 phiên × 8 đặc trưng → tensor (1, 60, 8)</span><span x-text="j ? VR.fmt.date(j.window.end) : ''"></span></div>
+        <div class="legend-row" style="font-size:.74rem;margin-top:8px"><span class="model-tag"><i style="background:#3D5A80"></i>thấp hơn trung bình Train</span><span class="model-tag"><i style="background:#E2DFD7"></i>gần trung bình</span><span class="model-tag"><i style="background:#C0662B"></i>cao hơn trung bình Train</span></div>
+      </div>
+
+      <!-- 3. training (schematic) -->
+      <div class="jr-pane" data-k="train" x-show="idx === 2" x-cloak>
+        <div class="jr-badge">Sơ đồ minh hoạ · mô hình đã huấn luyện sẵn, không chạy lại</div>
+        <div class="jr-train">
+          <div class="jr-box" data-a><div class="label">Train</div><b>đến {{ cfg.train_end }}</b><p>Ước lượng tham số GARCH/APARCH/FIAPARCH, huấn luyện LSTM, GRU và GRU học phần dư; fit scaler.</p></div>
+          <svg class="jr-arrow" viewBox="0 0 40 12" aria-hidden="true"><path d="M1 6h32M29 2l5 4-5 4"/></svg>
+          <div class="jr-box" data-a><div class="label">Validation</div><b>đến {{ cfg.validation_end }}</b><p>Chọn λ của mỗi hybrid theo MSE trên lưới 0 → 1.</p>
+            <div class="jr-lambda"><span class="sweep"></span><template x-for="h in (j ? j.hybrids : [])" :key="h.hybrid"><div><span x-text="h.hybrid"></span><b x-text="'λ = ' + VR.fmt.num(h.lambda, 2)"></b></div></template></div></div>
+          <svg class="jr-arrow" viewBox="0 0 40 12" aria-hidden="true"><path d="M1 6h32M29 2l5 4-5 4"/></svg>
+          <div class="jr-box lock" data-a><div class="label">Test</div><b>đến {{ cfg.test_end }}</b><p>Khoá trọng số và λ. Chỉ dùng để đánh giá ngoài mẫu: phiên đang xem nằm ở đây.</p></div>
+        </div>
+      </div>
+
+      <!-- 4. inference -->
+      <div class="jr-pane" data-k="infer" x-show="idx === 3" x-cloak>
+        <div class="jr-lanes">
+          <div class="jr-lane" data-a><div class="label">Kinh tế lượng · chỉ dùng chuỗi lợi suất</div>
+            <template x-for="m in ['GARCH','APARCH','FIAPARCH']" :key="m"><div class="jr-chip"><i :style="'background:' + VR.MODEL_COLORS[m]"></i><span x-text="m"></span><b x-text="j ? VR.fmt.pct(j.models[m], 3) : ''"></b></div></template></div>
+          <div class="jr-lane" data-a><div class="label">Học sâu · tensor 60×8 → sigma</div>
+            <template x-for="m in ['LSTM','GRU']" :key="m"><div class="jr-chip"><i :style="'background:' + VR.MODEL_COLORS[m]"></i><span x-text="m"></span><b x-text="j ? VR.fmt.pct(j.models[m], 3) : ''"></b></div></template></div>
+          <div class="jr-lane" data-a><div class="label">Hybrid · baseline + λ × residual GRU</div>
+            <template x-for="h in (j ? j.hybrids : [])" :key="h.hybrid"><div class="jr-chip wide"><i :style="'background:' + VR.MODEL_COLORS[h.hybrid]"></i><span x-text="h.hybrid"></span>
+              <em x-text="VR.fmt.pct(h.baseline, 3) + ' ' + (h.correction < 0 ? '−' : '+') + ' ' + VR.fmt.num(Math.abs(h.correction) * 100, 3) + ' điểm %'"></em><b x-text="VR.fmt.pct(h.value, 3)"></b></div></template></div>
+        </div>
+      </div>
+
+      <!-- 5. compare with actual -->
+      <div class="jr-pane" data-k="compare" x-show="idx === 4" x-cloak>
+        <div class="jr-axis" x-ref="cmp">
+          <div class="jr-target" :style="j ? `left:${sx(j.sigma_target)}%` : ''"><span x-text="j ? 'Sigma_Target thực tế ' + VR.fmt.pct(j.sigma_target, 3) : ''"></span></div>
+          <template x-for="(m, i) in VR.MODELS" :key="m">
+            <div class="jr-dot" data-a :style="j ? `left:${sx(j.models[m])}%;top:${18 + i * 30}px` : ''">
+              <i :style="'background:' + VR.MODEL_COLORS[m]"></i><span x-text="m + ' ' + (j ? VR.fmt.pct(j.models[m], 3) : '')"></span>
+            </div>
+          </template>
+        </div>
+        <p class="jr-out" x-show="j" x-text="j ? 'Gần thực tế nhất: ' + closest.m + ' (sai số ' + VR.fmt.num(closest.e * 100, 3) + ' điểm %). Một phiên đơn lẻ không đại diện cho cả tập Test.' : ''"></p>
+      </div>
+
+      <!-- 6. VaR -->
+      <div class="jr-pane" data-k="var" x-show="idx === 5" x-cloak>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px">
+          <template x-for="m in VR.MODELS" :key="m"><button type="button" class="chip" :class="{ neutral: varModel !== m }" :style="varModel === m ? 'border-color:var(--ink);color:var(--ink)' : ''" @click="varModel = m; replayVar()" x-text="m"></button></template>
+        </div>
+        <div class="jr-line" x-ref="vline">
+          <div class="zero" :style="`left:${rx(0)}%`"><span>0%</span></div>
+          <template x-for="c in ['95','99']" :key="c">
+            <div class="thr" :class="'c' + c" :style="j ? `left:${rx(j.var[c][varModel].threshold)}%` : ''"><span x-text="j ? 'VaR ' + c + '%: ' + VR.fmt.pct(j.var[c][varModel].threshold, 2) : ''"></span></div>
+          </template>
+          <div class="ret" data-a :style="j ? `left:${rx(j.actual_return)}%` : ''"><i></i><span x-text="j ? 'Lợi suất thực tế ' + VR.fmt.pct(j.actual_return, 2) : ''"></span></div>
+        </div>
+        <div class="jr-verdict" data-a x-show="j">
+          <template x-for="c in ['95','99']" :key="c"><span class="chip" :class="j && j.var[c][varModel].violation ? 'risk' : 'neutral'" x-text="j ? 'VaR ' + c + '%: ' + (j.var[c][varModel].violation ? 'vi phạm' : 'không vi phạm') : ''"></span></template>
+        </div>
+      </div>
+    </div>
+    <p class="jr-caption" x-text="stages[idx].caption"></p>
   </div>
 
   <div class="card">
@@ -85,3 +228,4 @@ VaR (VND) = V · max(0, −(e^q − 1))
   <div class="callout">{{ icon("info") }}<span>{{ notes["limits"] }}</span></div>
 </div>
 {% endblock %}
+{% block scripts %}<script src="{{ base }}/static/vendor/motion.js"></script><script src="{{ base }}/static/js/pages/methodology.js"></script>{% endblock %}

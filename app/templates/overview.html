@@ -4,7 +4,7 @@
 <div x-data="overviewPage()" class="stack">
   <section class="hero">
     <div>
-      <div class="eyebrow" style="color:#5FD0C2">Đồ án tốt nghiệp Fintech</div>
+      <div class="eyebrow">Đồ án tốt nghiệp Fintech</div>
       <h1>VN-Risk AI</h1>
       <p>Hệ thống dự báo biến động &amp; quản trị rủi ro VN-Index: dự báo độ lệch chuẩn (sigma) phiên kế tiếp bằng 8 mô hình và dùng dự báo để tính VaR một phiên.</p>
     </div>
@@ -23,8 +23,8 @@
 
   <div class="grid main-side">
     <div class="card">
-      <div class="card-head"><div><h2>Diễn biến VN-Index</h2><p>12 tháng gần nhất trong dữ liệu gốc</p></div></div>
-      <div class="chart" x-ref="chart"></div>
+      <div class="card-head"><div><h2>Diễn biến VN-Index</h2><p>12 tháng gần nhất · cuộn để zoom, kéo để di chuyển</p></div></div>
+      <div x-ref="chart"></div>
       {{ note("Dữ liệu lịch sử, không phải bảng giá trực tuyến.") }}
     </div>
     <div class="card">

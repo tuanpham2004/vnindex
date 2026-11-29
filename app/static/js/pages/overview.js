@@ -1,3 +1,4 @@
+let ovChart = null; // kept outside Alpine state (no reactive proxy around chart objects)
 document.addEventListener("alpine:init", () => {
   Alpine.data("overviewPage", () => ({
     meta: null,
@@ -9,17 +10,11 @@ document.addEventListener("alpine:init", () => {
       this.$nextTick(() => this.draw(ov.series));
     },
     draw(rows) {
-      const chart = VRCharts.init(this.$refs.chart);
-      chart.setOption(Object.assign(VRCharts.base(), {
-        tooltip: VRCharts.axisTooltip((v) => VR.fmt.num(v, 2)),
-        xAxis: { type: "time", axisLabel: { formatter: VRCharts.dateAxis } },
-        yAxis: { type: "value", scale: true, axisLabel: { formatter: (v) => VR.fmt.int(v) } },
-        series: [{
-          name: "VN-Index", type: "line", showSymbol: false, data: VRCharts.pairs(rows, "VN_Index"),
-          lineStyle: { width: 2, color: "#1E4E8C" },
-          areaStyle: { color: "rgba(30,78,140,.07)" },
-        }],
-      }));
+      if (ovChart) ovChart.destroy();
+      ovChart = VRTV.create(this.$refs.chart, {
+        format: "index", height: 300, ranges: true, title: "Diễn biến VN-Index 12 tháng", filename: "vnindex-12-thang",
+        series: [{ id: "vni", name: "VN-Index", type: "area", color: VRTV.INK, width: 2, data: VRTV.points(rows, "VN_Index") }],
+      });
     },
   }));
 });

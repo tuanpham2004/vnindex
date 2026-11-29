@@ -44,11 +44,11 @@ document.addEventListener("alpine:init", () => {
         grid: { left: 12, right: 100, top: 10, bottom: 10, containLabel: true },
         tooltip: { trigger: "axis", axisPointer: { type: "shadow" }, formatter: (p) => `<b>${p[0].name}</b><br>${this.metric}: ${f(p[0].value)}` },
         xAxis: { type: "value", axisLabel: { formatter: (v) => (isMse ? (v * 1e5).toLocaleString("vi-VN", { maximumFractionDigits: 1 }) + "e-5" : VR.fmt.pct(v, 2)) } },
-        yAxis: { type: "category", data: rows.map((r) => r.Model), axisLabel: { color: "#0F172A", fontWeight: 500 } },
+        yAxis: { type: "category", data: rows.map((r) => r.Model), axisLabel: { color: "#1D1C1A", fontWeight: 500 } },
         series: [{
           type: "bar", barWidth: "58%",
           data: rows.map((r) => ({ value: r[this.metric], itemStyle: { color: VR.MODEL_COLORS[r.Model], borderRadius: [0, 4, 4, 0] } })),
-          label: { show: true, position: "right", formatter: (p) => f(p.value), color: "#0F172A", fontSize: 12 },
+          label: { show: true, position: "right", formatter: (p) => f(p.value), color: "#1D1C1A", fontSize: 12 },
         }],
       }), true);
     },

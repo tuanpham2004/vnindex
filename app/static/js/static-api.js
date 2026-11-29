@@ -156,6 +156,26 @@
     };
   }
 
+  async function forecastHistory(q) {
+    const n = Math.max(2, Math.min(250, parseInt(q.get("n") || "60", 10)));
+    const cutoff = q.get("cutoff");
+    const [meta, fc] = await Promise.all([loadMeta(), load("forecast.json")]);
+    let dates = fc.dates;
+    if (cutoff) {
+      if (!isoOk(cutoff)) throw new ApiError(`Ngày cutoff không hợp lệ: ${cutoff}`);
+      if (cutoff < meta.splits.validation_end) throw new ApiError(`Ngày cutoff phải từ ${dmy(meta.splits.validation_end)} (hết Validation) trở về sau.`);
+      dates = dates.filter((d) => d <= cutoff);
+    }
+    return { columns: fc.columns, items: dates.slice(-n).map((d) => ({ cutoff: d, mu: fc.items[d].mu, rows: fc.items[d].rows })) };
+  }
+
+  async function journeyAt(q) {
+    const index = await load("journey/index.json");
+    const date = q.get("date") || index.dates[0].date;
+    if (!index.dates.some((d) => d.date === date)) throw new ApiError("Bản web công khai chỉ có sẵn các phiên minh hoạ trong danh sách.");
+    return load(`journey/${date}.json`);
+  }
+
   async function forecastVar(body) {
     const meta = await loadMeta();
     if (!(body.sigma > 0) || !(body.capital >= 0) || body.capital > 1e15 || ![95, 99].includes(body.confidence)) {
@@ -216,6 +236,9 @@
       case "GET /api/risk/hybrid": return riskHybrid(q);
       case "POST /api/forecast": return forecast(body);
       case "POST /api/forecast/var": return forecastVar(json());
+      case "GET /api/forecast/history": return forecastHistory(q);
+      case "GET /api/journey/dates": return load("journey/index.json");
+      case "GET /api/journey": return journeyAt(q);
       case "POST /api/assistant": return window.VRAssistant.answer(json(), { load, loadMeta, forecastAt, ApiError });
       case "GET /api/data/status": return dataStatus(false);
       case "POST /api/data/refresh": return worker("/refresh", "POST");

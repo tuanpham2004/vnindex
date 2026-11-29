@@ -225,3 +225,31 @@ def test_assistant_llm_requires_key_and_consent(client, monkeypatch):
     assert client.post("/api/assistant", json={"question": "x", "mode": "llm", "consent": True}).status_code == 422
     monkeypatch.setattr(config, "OPENAI_API_KEY", "dummy")
     assert client.post("/api/assistant", json={"question": "x", "mode": "llm", "consent": False}).status_code == 422
+
+
+def test_forecast_history(client):
+    body = strict_json(client.get("/api/forecast/history?n=5"))
+    assert len(body["items"]) == 5
+    last = strict_json(client.post("/api/forecast"))
+    assert body["items"][-1]["cutoff"] == last["cutoff"]
+    assert [r[1] for r in body["items"][-1]["rows"]] == [r["Sigma"] for r in last["rows"]]
+    past = strict_json(client.get("/api/forecast/history?n=3&cutoff=2025-06-01"))
+    assert past["items"][-1]["cutoff"] == "2025-05-30"
+    assert client.get("/api/forecast/history?cutoff=2020-01-01").status_code == 422
+
+
+def test_journey(client):
+    import math
+
+    dates = strict_json(client.get("/api/journey/dates"))["dates"]
+    assert dates and dates[0]["date"] == "2025-12-31"
+    for d in dates:
+        j = strict_json(client.get(f"/api/journey?date={d['date']}"))
+        gk = j["gk"]
+        v = gk["overnight"] ** 2 + 0.5 * gk["high_low"] ** 2 - (2 * math.log(2) - 1) * gk["close_open"] ** 2
+        assert math.isclose(v, gk["variance"], rel_tol=1e-9, abs_tol=1e-15)
+        assert math.isclose(gk["fiszeder_scale"] * gk["sigma_gk"], j["sigma_target"], rel_tol=1e-9)
+        assert len(j["window"]["scaled"]) == 60 and len(j["window"]["scaled"][0]) == 8
+        saved = pd.read_csv(ROOT / "results/test_predictions.csv").set_index("Date").loc[d["date"]]
+        assert all(math.isclose(j["models"][m], saved[m], rel_tol=1e-12) for m in MODELS)
+    assert client.get("/api/journey?date=2020-01-01").status_code == 422

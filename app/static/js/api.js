@@ -2,11 +2,20 @@
 (function () {
   "use strict";
 
+  // Family = hue; model within a family = shade (bars, tags) or line style (lines).
+  const FAMILY_COLOR = { econometric: "#3D5A80", deep: "#2A7F62", hybrid: "#C0662B" };
   const MODEL_COLORS = {
-    "GARCH": "#1E4E8C", "APARCH": "#3B82C4", "FIAPARCH": "#7FB3E0",
-    "LSTM": "#0F766E", "GRU": "#14B8A6",
-    "GRU-GARCH": "#5B3FA8", "GRU-APARCH": "#7C5CD6", "GRU-FIAPARCH": "#A78BFA",
-    "Sigma_Target": "#334155",
+    "GARCH": "#3D5A80", "APARCH": "#6F88AD", "FIAPARCH": "#9FB0C8",
+    "LSTM": "#6FA896", "GRU": "#2A7F62",
+    "GRU-GARCH": "#C0662B", "GRU-APARCH": "#D58E5C", "GRU-FIAPARCH": "#E4B48E",
+    "Sigma_Target": "#1D1C1A",
+  };
+  // lineStyle: 0 solid, 1 dotted, 2 dashed (Lightweight Charts LineStyle)
+  const MODEL_LINE = {
+    "GARCH": { color: "#3D5A80", style: 0 }, "APARCH": { color: "#3D5A80", style: 2 }, "FIAPARCH": { color: "#3D5A80", style: 1 },
+    "LSTM": { color: "#2A7F62", style: 2 }, "GRU": { color: "#2A7F62", style: 0 },
+    "GRU-GARCH": { color: "#C0662B", style: 0 }, "GRU-APARCH": { color: "#C0662B", style: 2 }, "GRU-FIAPARCH": { color: "#C0662B", style: 1 },
+    "Sigma_Target": { color: "#1D1C1A", style: 0, width: 2.5 },
   };
   const FAMILY = {
     "GARCH": "econometric", "APARCH": "econometric", "FIAPARCH": "econometric",
@@ -133,5 +142,5 @@
     try { localStorage.setItem(key, value); } catch (e) { /* storage unavailable */ }
   }
 
-  window.VR = { api, toast, fmt, parseVnd, escapeHtml, markdown, storageGet, storageSet, MODEL_COLORS, FAMILY, FAMILY_LABEL, MODELS };
+  window.VR = { api, toast, fmt, parseVnd, escapeHtml, markdown, storageGet, storageSet, MODEL_COLORS, MODEL_LINE, FAMILY_COLOR, FAMILY, FAMILY_LABEL, MODELS };
 })();

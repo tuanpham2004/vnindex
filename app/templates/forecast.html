@@ -1,125 +1,136 @@
 {% extends "base.html" %}
 {% from "partials/macros.html" import icon, note %}
+{% macro expand_btn(key) -%}
+<button type="button" class="panel-x" @click="expand('{{ key }}')" :title="expanded === '{{ key }}' ? 'Thu nhỏ (Esc)' : 'Phóng to'" :aria-label="expanded === '{{ key }}' ? 'Thu nhỏ' : 'Phóng to'">
+  <span x-show="expanded !== '{{ key }}'">{{ icon("maximize-2") }}</span><span x-show="expanded === '{{ key }}'" x-cloak>{{ icon("minimize-2") }}</span>
+</button>
+{%- endmacro %}
 {% block content %}
-<div x-data="forecastPage('{{ site.validation_end }}')" class="stack">
-  <div class="page-head">
-    <div><div class="eyebrow">Demo trực tiếp</div><h1>{{ page.title }}</h1><p>{{ page.purpose }} Inference từ mô hình đã lưu, không huấn luyện lại.</p></div>
-    <span class="chip navy" x-show="result" x-cloak>{{ icon("calendar") }}<span x-text="result ? 'Dự báo cho phiên liền sau ' + VR.fmt.date(result.cutoff) : ''"></span></span>
-  </div>
-
-  <div class="card">
-    <div class="card-head">
-      <div><h2>Giá mới nhất</h2>
-        {% if static_site %}<p class="faint" style="font-size:.78rem;margin:0" x-show="data" x-text="data ? 'Trang được tính lại lúc ' + new Date(data.built_at).toLocaleString('vi-VN') : ''"></p>{% endif %}
-        <p x-text="data ? 'Dữ liệu nghiên cứu đến ' + VR.fmt.date(data.base_end) + (data.update_sessions ? ' · đã bổ sung ' + data.update_sessions + ' phiên, đến ' + VR.fmt.date(data.history_end) : ' · chưa có phiên bổ sung') : 'Đang đọc trạng thái…'"></p>
-      </div>
-      <div style="display:flex;gap:10px;flex-wrap:wrap">
-        {% if not static_site %}<button type="button" class="btn" @click="sync()" :disabled="updating" title="Tải dữ liệu mà GitHub Actions đã cập nhật">{{ icon("download") }}Đồng bộ</button>{% endif %}
-        <button type="button" class="btn primary" @click="refresh()" :disabled="updating || (data && !data.dispatch_available)"
-                :title="data && !data.dispatch_available ? '{{ 'Chưa cấu hình dịch vụ cập nhật' if static_site else 'Máy chủ chưa cấu hình GITHUB_DISPATCH_TOKEN' }}' : 'Chạy workflow cập nhật giá trên GitHub Actions'">
-          <span x-show="!updating" style="display:inline-flex;gap:8px;align-items:center">{{ icon("history") }}Cập nhật giá mới nhất</span>
-          <span x-show="updating" x-cloak style="display:inline-flex;gap:8px;align-items:center">{{ icon("loader-circle", "icon spin") }}Đang cập nhật…</span>
-        </button>
-      </div>
-    </div>
-    <div class="callout" x-show="stage" x-cloak :class="stageKind">{{ icon("info") }}<span><span x-text="stage"></span> <a x-show="runUrl" :href="runUrl" target="_blank" rel="noopener">Xem trên GitHub</a></span></div>
-    <div class="callout risk" x-show="data && data.updates_error" x-cloak style="margin-top:10px">{{ icon("triangle-alert") }}<span x-text="data ? data.updates_error : ''"></span></div>
-    {{ note("Giá mới lấy từ nguồn công khai của VNDirect qua GitHub Actions, quy đổi theo quy ước của dữ liệu gốc (Open = đóng cửa phiên trước) và kiểm tra bằng chính quy trình của luận văn. Chỉ bổ sung phiên mới; dữ liệu gốc và mô hình không thay đổi, không huấn luyện lại.") }}
-  </div>
-
-  <div class="card">
-    <div class="card-head"><div><h2>Dữ liệu đầu vào</h2><p x-text="'Mặc định dùng toàn bộ dữ liệu hiện có' + (data ? ' (đến ' + VR.fmt.date(data.history_end) + ')' : '') + '.{{ ' Chọn ngày bên dưới để xem dự báo tại một thời điểm trong quá khứ.' if static_site else ' Có thể bổ sung thủ công các phiên sau ngày đó.' }}'"></p></div></div>
-    <div class="grid" style="grid-template-columns:{{ 'minmax(0,1fr) auto' if static_site else 'minmax(0,1.6fr) minmax(0,1fr) auto' }};align-items:end;gap:18px">
-      {% if not static_site %}<label class="dropzone" :class="{ over: dragging }" @dragover.prevent="dragging = true" @dragleave.prevent="dragging = false" @drop.prevent="onDrop($event)">
-        <input type="file" accept=".csv,.xlsx" x-ref="file" @change="onFile($event.target.files[0])" hidden>
-        <span class="ico">{{ icon("file-spreadsheet") }}</span>
-        <span style="min-width:0">
-          <template x-if="!file"><span><span class="file">Bổ sung phiên mới (không bắt buộc)</span><br><span class="muted" style="font-size:.82rem">Kéo thả hoặc chọn file CSV / Excel (sheet <code>Index</code>), tối đa 5 MB</span></span></template>
-          <template x-if="file"><span><span class="file" x-text="file.name"></span><br><span class="muted" style="font-size:.82rem" x-text="VR.fmt.num(file.size / 1024, 1) + ' KB'"></span></span></template>
-        </span>
-        <button type="button" class="btn ghost small" x-show="file" x-cloak @click.prevent.stop="clearFile()" style="margin-left:auto">{{ icon("x") }}Bỏ file</button>
-      </label>{% endif %}
-      <label class="field">
-        <span>Dữ liệu đã biết đến hết ngày</span>
-        <input class="input" type="date" x-model="cutoff" :min="minCutoff" :max="maxCutoff">
-      </label>
-      <button type="button" class="btn primary" style="height:42px" @click="run()" :disabled="running">
-        <span x-show="!running" style="display:inline-flex;gap:8px;align-items:center">{{ icon("play") }}Chạy dự báo</span>
-        <span x-show="running" x-cloak style="display:inline-flex;gap:8px;align-items:center">{{ icon("loader-circle", "icon spin") }}Đang chạy 8 mô hình…</span>
-      </button>
-    </div>
-    {% if static_site %}{{ note("Dự báo cho mọi ngày cutoff đã được tính sẵn bằng chính 8 mô hình đã lưu. Cutoff sớm nhất là ngày kết thúc Validation.") }}{% else %}{{ note("File cần các cột Date, VN_Index, Open, High, Low, Volume; chỉ gồm phiên sau ngày dữ liệu cuối, không thiếu phiên, Volume cùng đơn vị (K/M/B). Cutoff sớm nhất là ngày kết thúc Validation.") }}{% endif %}
-    <div class="callout ok" style="margin-top:12px" x-show="result && result.uploaded_sessions" x-cloak>{{ icon("circle-check") }}<span x-text="result ? 'Đã ghép ' + result.uploaded_sessions + ' phiên mới, dữ liệu đến ' + VR.fmt.date(result.available_end) + '.' : ''"></span></div>
-  </div>
-
-  <div class="grid main-side">
-    <div class="card">
-      <div class="card-head"><div><h2>Volatility dự báo của 8 mô hình</h2><p>Sigma phiên T+1, dạng %</p></div>
-        <div class="legend-row"><span class="model-tag"><i style="background:#1E4E8C"></i>Kinh tế lượng</span><span class="model-tag"><i style="background:#0F766E"></i>Học sâu</span><span class="model-tag"><i style="background:#5B3FA8"></i>Hybrid</span></div>
-      </div>
-      <div style="position:relative">
-        <div class="chart" x-ref="chart"></div>
-        <div class="skeleton" x-show="!result" style="position:absolute;inset:0"></div>
-      </div>
-    </div>
-    <div class="card">
-      <div class="card-head"><div><h2>Tóm tắt</h2><p x-text="result ? 'Dữ liệu ' + VR.fmt.int(result.sessions_used) + ' phiên, đến ' + VR.fmt.date(result.cutoff) : 'Đang chuẩn bị…'"></p></div></div>
-      <ul class="result-list" x-show="result" x-cloak>
-        <li><span class="k">Phiên dự báo</span><span class="v" x-text="result ? 'Phiên liền sau ' + VR.fmt.date(result.cutoff) : ''"></span></li>
-        <li><span class="k">Sigma thấp nhất</span><span class="v" x-text="result ? lowest.Model + ' · ' + VR.fmt.pct(lowest.Sigma, 3) : ''"></span></li>
-        <li><span class="k">Sigma cao nhất</span><span class="v" x-text="result ? highest.Model + ' · ' + VR.fmt.pct(highest.Sigma, 3) : ''"></span></li>
-        <li><span class="k">μ (trung bình 60 lợi suất)</span><span class="v num" x-text="result ? VR.fmt.pct(result.mu, 4) : ''"></span></li>
-      </ul>
-      <div x-show="!result"><div class="skeleton line"></div><div class="skeleton line"></div><div class="skeleton line"></div></div>
-      {{ note("Dự báo độ lớn biến động, không dự báo chiều tăng/giảm của giá. Ngày nghỉ, lễ không được suy đoán.") }}
+<div x-data="forecastPage('{{ site.validation_end }}')" class="stack" style="gap:14px" @keydown.escape.window="expand(null)">
+  <div class="page-head" style="margin-bottom:0">
+    <div><div class="eyebrow">Demo trực tiếp · inference từ mô hình đã lưu</div><h1>{{ page.title }}</h1></div>
+    <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+      <span class="scrub-chip" x-show="scrub" x-cloak>{{ icon("move-horizontal") }}<span x-text="scrub ? 'Đang xem cutoff ' + VR.fmt.date(scrub) : ''"></span></span>
+      <span class="chip navy" x-show="view" x-cloak>{{ icon("calendar") }}<span x-text="view ? 'Dự báo cho phiên liền sau ' + VR.fmt.date(view.cutoff) : ''"></span></span>
     </div>
   </div>
 
-  <div class="card">
-    <div class="card-head"><div><h2>Chi tiết dự báo</h2><p>Baseline, residual và lambda chỉ áp dụng cho mô hình hybrid</p></div></div>
-    <div class="table-wrap">
-      <table class="data">
-        <thead><tr><th>Mô hình</th><th>Nhóm</th><th class="num">Sigma</th><th class="num">Baseline</th><th class="num">Residual (điểm %)</th><th class="num">Lambda</th></tr></thead>
-        <tbody>
-          <template x-for="r in ordered" :key="r.Model">
-            <tr>
-              <td><span class="model-tag"><i :style="'background:' + VR.MODEL_COLORS[r.Model]"></i><span x-text="r.Model"></span></span></td>
-              <td class="muted" x-text="VR.FAMILY_LABEL[r.Family]"></td>
-              <td class="num" :class="{ best: r.Model === lowest.Model }" x-text="VR.fmt.pct(r.Sigma, 4)"></td>
-              <td class="num" x-text="VR.fmt.pct(r.Baseline, 4)"></td>
-              <td class="num" x-text="r.Residual === null ? '—' : (r.Residual > 0 ? '+' : '') + VR.fmt.num(r.Residual * 100, 4)"></td>
-              <td class="num" x-text="r.Lambda === null ? '—' : VR.fmt.num(r.Lambda, 2)"></td>
-            </tr>
-          </template>
-          <tr x-show="!result"><td colspan="6" class="empty">Chưa có kết quả.</td></tr>
-        </tbody>
-      </table>
+  <!-- control bar -->
+  <div class="card fc-bar">
+    <div class="grow">
+      <span x-text="data ? 'Dữ liệu nghiên cứu đến ' + VR.fmt.date(data.base_end) : 'Đang đọc trạng thái…'"></span>
+      <template x-if="data && data.update_sessions"><span> · bổ sung <b x-text="data.update_sessions"></b> phiên, đến <b x-text="VR.fmt.date(data.history_end)"></b></span></template>
+      {% if static_site %}<template x-if="data && data.built_at"><span class="faint"> · tính lúc <span x-text="new Date(data.built_at).toLocaleString('vi-VN')"></span></span></template>{% endif %}
     </div>
-    {{ note("Residual là phần hiệu chỉnh do GRU dự báo, theo đơn vị điểm phần trăm; Lambda được chọn trên Validation.") }}
+    <label class="field" style="flex-direction:row;align-items:center;gap:8px"><span style="white-space:nowrap">Dữ liệu đến</span>
+      <input class="input" type="date" x-model="cutoff" :min="minCutoff" :max="maxCutoff" @change="run()" title="Chọn ngày để xem dự báo tại một thời điểm trong quá khứ">
+    </label>
+    {% if not static_site %}
+    <input type="file" accept=".csv,.xlsx" x-ref="file" @change="onFile($event.target.files[0])" hidden>
+    <button type="button" class="btn" @click="$refs.file.click()" title="Bổ sung phiên mới từ file CSV / Excel (sheet Index), tối đa 5 MB">{{ icon("upload") }}<span x-text="file ? file.name : 'Thêm file'"></span></button>
+    <button type="button" class="btn ghost small" x-show="file" x-cloak @click="clearFile()" aria-label="Bỏ file">{{ icon("x") }}</button>
+    <button type="button" class="btn" @click="sync()" :disabled="updating" title="Tải dữ liệu mà GitHub Actions đã cập nhật">{{ icon("download") }}Đồng bộ</button>
+    {% endif %}
+    <button type="button" class="btn primary" @click="refresh()" :disabled="updating || (data && !data.dispatch_available)"
+            :title="data && !data.dispatch_available ? '{{ 'Chưa cấu hình dịch vụ cập nhật' if static_site else 'Máy chủ chưa cấu hình GITHUB_DISPATCH_TOKEN' }}' : 'Lấy giá mới nhất qua GitHub Actions'">
+      <span x-show="!updating" style="display:inline-flex;gap:8px;align-items:center">{{ icon("history") }}Cập nhật giá mới nhất</span>
+      <span x-show="updating" x-cloak style="display:inline-flex;gap:8px;align-items:center">{{ icon("loader-circle", "icon spin") }}Đang cập nhật…</span>
+    </button>
+  </div>
+  <div class="callout" x-show="stage" x-cloak :class="stageKind" style="margin-top:-4px">{{ icon("info") }}<span><span x-text="stage"></span> <a x-show="runUrl" :href="runUrl" target="_blank" rel="noopener">Xem trên GitHub</a></span></div>
+  <div class="callout risk" x-show="data && data.updates_error" x-cloak>{{ icon("triangle-alert") }}<span x-text="data ? data.updates_error : ''"></span></div>
+
+  <!-- KPI strip -->
+  <div class="kpi-strip">
+    <div class="card kpi"><span class="label">Phiên dự báo</span>
+      <div class="value" x-text="view ? 'Sau ' + VR.fmt.date(view.cutoff).slice(0, 5) : '—'"></div>
+      <div class="sub" x-text="view ? 'Dữ liệu đến ' + VR.fmt.date(view.cutoff) : ''"></div></div>
+    <div class="card kpi"><span class="label">σ trung vị · 8 mô hình</span>
+      <div class="value" x-text="stats ? VR.fmt.pct(stats.median, 3) : '—'"></div>
+      <div class="sub" x-show="stats && stats.medianDelta !== null"><span :class="stats && stats.medianDelta > 0 ? 'delta-up' : 'delta-down'" x-text="stats ? arrow(stats.medianDelta) : ''"></span> so với cutoff trước</div></div>
+    <div class="card kpi"><span class="label">Khoảng dự báo</span>
+      <div class="value" x-text="stats ? VR.fmt.pct(stats.min.Sigma, 2).replace('%', '') + '–' + VR.fmt.pct(stats.max.Sigma, 2) : '—'"></div>
+      <div class="sub" x-text="stats ? stats.min.Model + ' thấp nhất · ' + stats.max.Model + ' cao nhất' : ''"></div></div>
+    <div class="card kpi"><span class="label" x-text="'VaR ' + var_.confidence + '% · ' + selected"></span>
+      <div class="value" style="color:var(--risk)" x-text="selVar ? VR.fmt.vnd(selVar.var_vnd) : '—'"></div>
+      <div class="sub" x-text="selVar ? 'Vốn ' + VR.fmt.int(var_.capital) + ' ₫ · ngưỡng ' + VR.fmt.pct(selVar.threshold, 2) : ''"></div></div>
+    <div class="card kpi"><span class="label">Mức biến động</span>
+      <div class="value" x-text="stats && stats.pctile !== null ? stats.level : '—'"></div>
+      <div class="sub" x-text="stats && stats.pctile !== null ? 'Phân vị ' + stats.pctile + ' so với Sigma_Target 12 tháng' : ''"></div></div>
   </div>
 
-  <div class="card">
-    <div class="card-head"><div><h2>Mô phỏng VaR một phiên</h2><p>Khoản đầu tư mô phỏng bám sát VN-Index</p></div></div>
-    <div class="form-row">
-      <label class="field"><span>Mô hình</span>
-        <select class="input" x-model="var_.model" @change="calcVar()">
-          <template x-for="m in VR.MODELS" :key="m"><option :value="m" x-text="m" :selected="m === var_.model"></option></template>
-        </select>
-      </label>
-      <label class="field"><span>Giá trị khoản đầu tư (VND)</span>
-        <input class="input num" inputmode="numeric" :value="capitalText" @input="onCapital($event)">
-      </label>
-      <div class="field"><span>Độ tin cậy</span>
+  <div class="bento" :class="{ 'has-expanded': expanded }" x-ref="bento">
+    <section class="panel s5" data-panel="models" :class="{ expanded: expanded === 'models' }">
+      <div class="panel-head"><div><h2>So sánh 8 mô hình</h2><p>Sigma T+1 · đường đứt = trung vị · bấm để chọn mô hình</p></div>{{ expand_btn('models') }}</div>
+      <div class="fc-models" x-ref="models"></div>
+      <div class="legend-row" style="font-size:.74rem;margin-top:4px"><span class="model-tag"><i style="background:#3D5A80"></i>Kinh tế lượng</span><span class="model-tag"><i style="background:#2A7F62"></i>Học sâu</span><span class="model-tag"><i style="background:#C0662B"></i>Hybrid</span><span class="faint">▲▼ thay đổi so với cutoff trước (điểm %)</span></div>
+    </section>
+
+    <section class="panel s7" data-panel="history" :class="{ expanded: expanded === 'history' }">
+      <div class="panel-head"><div><h2>Dự báo theo thời gian</h2><p x-text="'Sigma T+1 tại ' + histCount + ' ngày cutoff gần nhất · rê chuột để tua cả trang, bấm để chọn ngày'"></p></div>{{ expand_btn('history') }}</div>
+      <div x-ref="history" @mouseleave="scrub = null"></div>
+    </section>
+
+    <section class="panel s4" data-panel="hybrid" :class="{ expanded: expanded === 'hybrid' }">
+      <div class="panel-head"><div><h2>Phân rã Hybrid</h2><p>Baseline → λ × residual → Hybrid</p></div>{{ expand_btn('hybrid') }}</div>
+      <template x-for="h in hybrids" :key="h.Model">
+        <div class="hy-row" :class="{ sel: selected === h.Model }" @click="select(h.Model)">
+          <div><div class="hy-name" x-text="h.Model"></div><div class="faint" style="font-size:.72rem" x-text="'λ = ' + VR.fmt.num(h.Lambda, 2)"></div></div>
+          <div class="hy-track">
+            <div class="axis"></div>
+            <div class="seg" :style="`left:${Math.min(hx(h.Baseline), hx(h.Sigma))}%;width:${Math.abs(hx(h.Sigma) - hx(h.Baseline))}%;background:${h.Sigma < h.Baseline ? 'var(--ok)' : 'var(--warn)'}`"></div>
+            <div class="dot" :style="`left:${hx(h.Baseline)}%;background:#3D5A80`" :title="'Baseline ' + VR.fmt.pct(h.Baseline, 3)"></div>
+            <div class="dot" :style="`left:${hx(h.Sigma)}%;background:#C0662B`" :title="'Hybrid ' + VR.fmt.pct(h.Sigma, 3)"></div>
+          </div>
+          <div class="hy-meta" x-text="VR.fmt.pct(h.Baseline, 3) + ' → ' + VR.fmt.pct(h.Sigma, 3) + '  (' + (h.Sigma - h.Baseline > 0 ? '+' : '') + VR.fmt.num((h.Sigma - h.Baseline) * 100, 3) + ' điểm %)'"></div>
+        </div>
+      </template>
+      <div class="note" style="margin-top:6px">{{ icon("info") }}<span>Chấm xanh: baseline kinh tế lượng · chấm cam: hybrid. Đoạn xanh lá = GRU hiệu chỉnh giảm, nâu = tăng.</span></div>
+    </section>
+
+    <section class="panel s3" data-panel="var" :class="{ expanded: expanded === 'var' }">
+      <div class="panel-head"><div><h2>Mô phỏng VaR</h2><p>Khoản đầu tư bám VN-Index</p></div>{{ expand_btn('var') }}</div>
+      <div style="display:flex;gap:8px;align-items:end;flex-wrap:wrap">
+        <label class="field" style="flex:1;min-width:120px"><span>Vốn (VND)</span><input class="input num" inputmode="numeric" :value="capitalText" @input="onCapital($event)"></label>
         <div class="segmented"><button type="button" :class="{ on: var_.confidence === 95 }" @click="var_.confidence = 95; calcVar()">95%</button><button type="button" :class="{ on: var_.confidence === 99 }" @click="var_.confidence = 99; calcVar()">99%</button></div>
       </div>
-    </div>
-    <div class="grid k3" style="margin-top:20px">
-      <div class="card flat kpi"><span class="label">Volatility dự báo</span><div class="big-number" x-text="varResult ? VR.fmt.pct(varResult.sigma, 3) : '—'"></div></div>
-      <div class="card flat kpi"><span class="label">Ngưỡng log-return</span><div class="big-number" x-text="varResult ? VR.fmt.pct(varResult.threshold, 3) : '—'"></div></div>
-      <div class="card flat kpi"><span class="label" x-text="'VaR ' + var_.confidence + '% khoản đầu tư'"></span><div class="big-number risk" x-text="varResult ? VR.fmt.vnd(varResult.var_vnd) : '—'"></div></div>
-    </div>
-    {{ note("Giả định phân phối chuẩn có điều kiện. VaR không phải khoản lỗ tối đa; với xác suất (1 − độ tin cậy), khoản lỗ một phiên có thể vượt mức này.") }}
+      <div style="margin-top:12px">
+        <div class="label" x-text="'VaR ' + var_.confidence + '% · ' + selected"></div>
+        <div class="big-number risk" style="font-size:1.7rem" x-text="selVar ? VR.fmt.vnd(selVar.var_vnd) : '—'"></div>
+        <div class="faint" style="font-size:.76rem" x-text="selVar ? 'σ ' + VR.fmt.pct(selVar.sigma, 3) + ' · ngưỡng log-return ' + VR.fmt.pct(selVar.threshold, 3) : ''"></div>
+      </div>
+      <div class="var-mini">
+        <template x-for="r in varRows" :key="r.Model">
+          <button type="button" :class="{ sel: selected === r.Model }" @click="select(r.Model)">
+            <span x-text="r.Model"></span><span class="bar"><i :style="`width:${r.w}%;background:${VR.MODEL_COLORS[r.Model]}`"></i></span><span class="v" x-text="VR.fmt.int(r.vnd / 1000) + 'k'"></span>
+          </button>
+        </template>
+      </div>
+      <div class="note" style="margin-top:6px">{{ icon("info") }}<span>Giả định chuẩn có điều kiện; VaR không phải lỗ tối đa.</span></div>
+    </section>
+
+    <section class="panel s5" data-panel="table" :class="{ expanded: expanded === 'table' }">
+      <div class="panel-head"><div><h2>Chi tiết</h2><p>Bấm một dòng để chọn mô hình</p></div>{{ expand_btn('table') }}</div>
+      <div class="table-wrap">
+        <table class="data">
+          <thead><tr><th>Mô hình</th><th class="num">Sigma</th><th class="num">Δ (điểm %)</th><th class="num">Baseline</th><th class="num">Residual</th><th class="num">λ</th></tr></thead>
+          <tbody>
+            <template x-for="r in rows" :key="r.Model">
+              <tr :class="{ sel: selected === r.Model }" @click="select(r.Model)">
+                <td><span class="model-tag"><i :style="'background:' + VR.MODEL_COLORS[r.Model]"></i><span x-text="r.Model"></span></span></td>
+                <td class="num" :class="{ best: stats && r.Model === stats.min.Model }" x-text="VR.fmt.pct(r.Sigma, 4)"></td>
+                <td class="num" :class="r.delta > 0 ? 'delta-up' : (r.delta < 0 ? 'delta-down' : '')" x-text="r.delta === null ? '—' : arrow(r.delta)"></td>
+                <td class="num" x-text="VR.fmt.pct(r.Baseline, 4)"></td>
+                <td class="num" x-text="r.Residual === null ? '—' : (r.Residual > 0 ? '+' : '') + VR.fmt.num(r.Residual * 100, 4)"></td>
+                <td class="num" x-text="r.Lambda === null ? '—' : VR.fmt.num(r.Lambda, 2)"></td>
+              </tr>
+            </template>
+          </tbody>
+        </table>
+      </div>
+    </section>
   </div>
+  {{ note("Dự báo độ lớn biến động, không dự báo chiều tăng/giảm. Mỗi điểm trên biểu đồ theo thời gian là dự báo T+1 dùng đúng dữ liệu đã biết tại ngày cutoff đó. Phím Esc: thu nhỏ khung đang phóng to.") }}
 </div>
 {% endblock %}
-{% block scripts %}<script src="{{ base }}/static/js/pages/forecast.js"></script>{% endblock %}
+{% block scripts %}<script src="{{ base }}/static/vendor/motion.js"></script><script src="{{ base }}/static/js/pages/forecast.js"></script>{% endblock %}

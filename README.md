@@ -176,9 +176,12 @@ To update and build locally:
 
 | Asset | Version | License |
 |---|---|---|
+| TradingView Lightweight Charts™ | 4.2.3 | Apache-2.0 (attribution shown on charts and in the footer) |
+| Motion | 11.11.17 | MIT |
 | Apache ECharts | 5.5.1 | Apache-2.0 |
 | Alpine.js | 3.14.1 | MIT |
 | Inter (variable, latin / latin-ext / vietnamese) | Fontsource 5.1.0 | SIL OFL 1.1 |
 | Lucide icons | 0.468.0 | ISC |
+| Source Serif 4 (variable) | Fontsource 5.1.0 | SIL OFL 1.1 |
 
 License texts are in `app/static/vendor/licenses/`.

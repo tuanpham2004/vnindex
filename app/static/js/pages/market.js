@@ -1,53 +1,64 @@
+const marketCharts = []; // chart handles live outside Alpine state
+
 document.addEventListener("alpine:init", () => {
   Alpine.data("marketPage", () => ({
+    ranges: [
+      { key: "3m", label: "3T", months: 3 }, { key: "6m", label: "6T", months: 6 }, { key: "1y", label: "1N", months: 12 },
+      { key: "3y", label: "3N", months: 36 }, { key: "all", label: "Tất cả", months: 0 },
+    ],
     range: VR.storageGet("vnrisk.market.range", "1y"),
     rows: [],
     last: null,
     change: null,
+    count: 0,
     period: "",
-    init() { this.load(this.range); },
-    async load(range) {
-      this.range = range;
-      VR.storageSet("vnrisk.market.range", range);
-      const res = await VR.api.get(`/api/market?range=${range}`);
+
+    async init() {
+      const res = await VR.api.get("/api/market?range=all");
       this.rows = res.rows;
-      this.last = res.rows[res.rows.length - 1];
-      this.change = this.last.VN_Index / res.rows[0].VN_Index - 1;
-      this.period = res.period;
-      this.$nextTick(() => this.draw());
+      this.$nextTick(() => { this.draw(); this.setRange(this.range); });
     },
+
+    setRange(key) {
+      this.range = key;
+      VR.storageSet("vnrisk.market.range", key);
+      const months = (this.ranges.find((r) => r.key === key) || {}).months || 0;
+      const rows = this.rows;
+      const last = rows[rows.length - 1];
+      let first = rows[0];
+      if (months) {
+        const d = new Date(last.Date + "T00:00:00Z");
+        d.setUTCMonth(d.getUTCMonth() - months);
+        const floor = d.toISOString().slice(0, 10);
+        first = rows.find((r) => r.Date > floor) || rows[0];
+      }
+      this.last = last;
+      this.change = last.VN_Index / first.VN_Index - 1;
+      this.count = rows.filter((r) => r.Date >= first.Date).length;
+      this.period = `${VR.fmt.date(first.Date)} – ${VR.fmt.date(last.Date)}`;
+      marketCharts.forEach((c) => c.setRange(months));
+    },
+
     draw() {
+      marketCharts.splice(0).forEach((c) => c.destroy());
       const rows = this.rows;
       const group = "market";
-      const xAxis = { type: "time", axisLabel: { formatter: VRCharts.dateAxis } };
-      const zoom = [{ type: "inside" }];
-      const price = VRCharts.init(this.$refs.price, group);
-      price.setOption(Object.assign(VRCharts.base(), {
-        grid: { left: 12, right: 18, top: 20, bottom: 56, containLabel: true },
-        tooltip: VRCharts.axisTooltip((v) => VR.fmt.num(v, 2)),
-        xAxis, yAxis: { type: "value", scale: true, axisLabel: { formatter: (v) => VR.fmt.int(v) } },
-        dataZoom: [{ type: "inside" }, { type: "slider", height: 22, bottom: 8 }],
-        series: [{ name: "VN-Index", type: "line", showSymbol: false, data: VRCharts.pairs(rows, "VN_Index"), lineStyle: { width: 1.8, color: "#1E4E8C" }, areaStyle: { color: "rgba(30,78,140,.06)" } }],
-      }), true);
-      const volume = VRCharts.init(this.$refs.volume, group);
-      volume.setOption(Object.assign(VRCharts.base(), {
-        tooltip: VRCharts.axisTooltip((v) => VR.fmt.num(v / 1e6, 1) + " triệu"),
-        xAxis, yAxis: { type: "value", axisLabel: { formatter: (v) => VR.fmt.int(v / 1e6) + "M" } }, dataZoom: zoom,
-        series: [{ name: "Khối lượng", type: "bar", data: VRCharts.pairs(rows, "Volume"), itemStyle: { color: "#7FB3E0" }, large: true }],
-      }), true);
-      const ret = VRCharts.init(this.$refs.ret, group);
-      ret.setOption(Object.assign(VRCharts.base(), {
-        tooltip: VRCharts.axisTooltip((v) => VR.fmt.pct(v, 2)),
-        xAxis, yAxis: { type: "value", axisLabel: { formatter: VRCharts.pctAxis(0) } }, dataZoom: zoom,
-        series: [{ name: "Lợi suất log", type: "line", showSymbol: false, data: VRCharts.pairs(rows, "r"), lineStyle: { width: 1, color: "#64748B" } }],
-      }), true);
-      const sigma = VRCharts.init(this.$refs.sigma, group);
-      sigma.setOption(Object.assign(VRCharts.base(), {
-        tooltip: VRCharts.axisTooltip((v) => VR.fmt.pct(v, 2)),
-        xAxis, yAxis: { type: "value", axisLabel: { formatter: VRCharts.pctAxis(1) } }, dataZoom: zoom,
-        series: [{ name: "Sigma_Target", type: "line", showSymbol: false, data: VRCharts.pairs(rows, "sigma_target"), lineStyle: { width: 1.4, color: "#334155" } }],
-      }), true);
-      VRCharts.connect(group);
+      marketCharts.push(VRTV.create(this.$refs.price, {
+        format: "index", height: 360, group, title: "Giá đóng cửa VN-Index", filename: "vnindex",
+        series: [{ id: "vni", name: "VN-Index", type: "area", color: VRTV.INK, width: 1.8, data: VRTV.points(rows, "VN_Index") }],
+      }));
+      marketCharts.push(VRTV.create(this.$refs.volume, {
+        format: "volume", height: 200, group, title: "Khối lượng giao dịch", filename: "khoi-luong",
+        series: [{ id: "vol", name: "Khối lượng", type: "histogram", color: "#B9B4A9", data: VRTV.points(rows, "Volume") }],
+      }));
+      marketCharts.push(VRTV.create(this.$refs.ret, {
+        format: "pct", digits: 2, height: 200, group, baseline: 0, title: "Lợi suất log", filename: "loi-suat",
+        series: [{ id: "r", name: "Lợi suất log", type: "line", color: "#6B6862", width: 1, data: VRTV.points(rows, "r") }],
+      }));
+      marketCharts.push(VRTV.create(this.$refs.sigma, {
+        format: "pct", digits: 2, height: 260, group, title: "Volatility proxy", filename: "sigma-target",
+        series: [{ id: "s", name: "Sigma_Target", type: "line", color: VRTV.INK, width: 1.4, data: VRTV.points(rows, "sigma_target") }],
+      }));
     },
   }));
 });

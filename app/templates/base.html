@@ -6,24 +6,34 @@
   <title>{{ page.title }} · VN-Risk AI</title>
   <link rel="icon" href="{{ base }}/static/img/favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="{{ base }}/static/css/app.css">
-  <script>try { if (localStorage.getItem("vnrisk.present") === "1") document.documentElement.classList.add("present"); } catch (e) {}</script>
+  <script>
+    try {
+      var d = document.documentElement;
+      if (localStorage.getItem("vnrisk.present") === "1") d.classList.add("present");
+      var nav = localStorage.getItem("vnrisk.nav");
+      if (nav === "collapsed" || (nav === null && window.innerWidth < 1100)) d.classList.add("nav-collapsed");
+    } catch (e) {}
+  </script>
 </head>
 <body x-data="shell()" @keydown.window="onKey($event)">
 <div class="shell">
   <aside class="sidebar">
-    <a class="brand" href="{{ base }}/" style="text-decoration:none">
-      <img class="brand-mark" src="{{ base }}/static/img/logo.svg" alt="">
-      <div><div class="brand-name">VN-Risk AI</div><div class="brand-sub">Volatility &amp; Risk</div></div>
+    <a class="brand" href="{{ base }}/" title="VN-Risk AI">
+      <img class="brand-mark" src="{{ base }}/static/img/logo.svg" alt="VN-Risk AI">
+      <div class="brand-text"><div class="brand-name">VN-Risk<span>AI</span></div><div class="brand-sub">Volatility &amp; Risk</div></div>
     </a>
     <nav class="nav">
       {% set ns = namespace(group="") %}
       {% for p in pages %}
         {% if p.group != ns.group %}{% set ns.group = p.group %}<div class="nav-group">{{ p.group }}</div>{% endif %}
-        <a href="{{ base }}{{ p.path }}" class="{{ 'active' if p.key == page.key else '' }}">{{ icon(p.icon) }}<span>{{ p.title }}</span><span class="key">{{ loop.index }}</span></a>
+        <a href="{{ base }}{{ p.path }}" class="{{ 'active' if p.key == page.key else '' }}" aria-label="{{ p.title }}">{{ icon(p.icon) }}<span class="nav-label">{{ p.title }}</span><span class="key">{{ loop.index }}</span><span class="tip">{{ p.title }}</span></a>
       {% endfor %}
     </nav>
     <div class="sidebar-foot">
-      Đồ án tốt nghiệp Fintech<br>Phiên bản nghiên cứu<br>Dữ liệu gốc đến {{ site.data_end }}
+      <div class="nav-label">Đồ án tốt nghiệp Fintech<br>Dữ liệu gốc đến {{ site.data_end }}</div>
+      <button type="button" class="collapse-btn" @click="toggleNav()" :title="navCollapsed ? 'Mở rộng thanh bên ([)' : 'Thu gọn thanh bên ([)'" :aria-expanded="(!navCollapsed).toString()">
+        {{ icon("chevrons-left") }}<span class="nav-label">Thu gọn</span>
+      </button>
     </div>
   </aside>
 
@@ -32,29 +42,30 @@
       <div class="crumb">VN-Risk AI / <strong>{{ page.title }}</strong></div>
       <div class="spacer"></div>
       <span class="chip navy">{{ icon("calendar") }}Dữ liệu: {{ site.data_start }} – {{ site.data_end }}</span>
-      <span class="chip accent">{{ icon("shield") }}Chế độ nghiên cứu</span>
       <span class="chip" :class="health.ready ? 'neutral' : (health.error ? 'risk' : 'warn loading')" x-cloak>
         <span class="dot"></span><span x-text="health.ready ? 'Mô hình sẵn sàng' : (health.error ? 'Lỗi tải mô hình' : 'Đang tải mô hình…')"></span>
       </span>
       <button type="button" class="toggle" :class="{ on: present }" @click="togglePresent()" title="Phím tắt: P">
-        <span class="track"></span><span>Chế độ trình chiếu</span>
+        <span class="track"></span><span>Trình chiếu</span>
       </button>
     </header>
 
     <main class="content">
       {% block content %}{% endblock %}
     </main>
-    <footer class="footer">Đồ án tốt nghiệp Fintech · Phiên bản nghiên cứu · Dữ liệu đến {{ site.data_end }} · Không phải khuyến nghị đầu tư</footer>
+    <footer class="footer">Đồ án tốt nghiệp Fintech · Phiên bản nghiên cứu · Dữ liệu đến {{ site.data_end }} · Không phải khuyến nghị đầu tư · Biểu đồ chuỗi thời gian: TradingView Lightweight Charts™</footer>
   </div>
 </div>
 <div class="toast-host" id="toasts" aria-live="polite"></div>
 <script>window.VNRISK = { base: {{ base | tojson }}, static: {{ static_site | tojson }}, workerUrl: {{ worker_url | tojson }} };
   window.VNRISK_PAGES = {{ pages | map(attribute="path") | list | tojson }}.map(function (p) { return window.VNRISK.base + p; });</script>
 <script src="{{ base }}/static/vendor/echarts.min.js"></script>
+<script src="{{ base }}/static/vendor/lightweight-charts.js"></script>
 <script src="{{ base }}/static/js/api.js"></script>
 {% if static_site %}<script src="{{ base }}/static/js/static-api.js"></script>
 <script src="{{ base }}/static/js/assistant-offline.js"></script>{% endif %}
 <script src="{{ base }}/static/js/charts.js"></script>
+<script src="{{ base }}/static/js/tvchart.js"></script>
 <script src="{{ base }}/static/js/shell.js"></script>
 {% block scripts %}{% endblock %}
 <script defer src="{{ base }}/static/vendor/alpine.min.js"></script>

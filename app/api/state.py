@@ -1,5 +1,6 @@
 """Shared runtime state: the inference engine (loaded once, in the background) and a forecast cache."""
 import hashlib
+import os
 import threading
 from collections import OrderedDict
 
@@ -23,6 +24,8 @@ class EngineState:
         self._cache = OrderedDict()
         self._cache_lock = threading.Lock()
         self._thread = None
+        self._stop = threading.Event()
+        self._warm = None
 
     def start(self):
         if self._thread is None:
@@ -37,16 +40,40 @@ class EngineState:
             self._history = self._merge_updates()
             self._data_ready.set()
             self._engine = PredictionEngine(MODEL_DIR)
+            if os.getenv("VNRISK_WARMUP", "1") != "0":
+                self._warm = threading.Thread(target=self._warmup, name="forecast-warmup", daemon=True)
+                self._warm.start()
         except Exception as exc:  # surfaced through /api/health
             self.error = f"{type(exc).__name__}: {exc}"
         finally:
             self._data_ready.set()
             self._ready.set()
 
+    def recent_cutoffs(self, history, n):
+        """The last n sessions of `history` that are valid forecast cutoffs (end of Validation or later)."""
+        from app.api.routes import model_config
+
+        floor = pd.Timestamp(model_config()["validation_end"])
+        return [d for d in history.index if d >= floor][-n:]
+
+    def _warmup(self, n=60):
+        """Pre-compute the recent T+1 forecasts used by the Forecast page (newest first)."""
+        try:
+            history = self._history
+            for day in reversed(self.recent_cutoffs(history, n)):
+                if self._stop.is_set():
+                    return
+                self.forecast(history.loc[:day])
+        except Exception:
+            pass  # warm-up is an optimisation only
+
     def join(self, timeout=180):
-        """Wait for the loader thread; called on shutdown so torch is never torn down mid-import."""
+        """Stop background work and wait; called on shutdown so torch is never torn down mid-call."""
+        self._stop.set()
         if self._thread is not None:
             self._thread.join(timeout)
+        if self._warm is not None:
+            self._warm.join(timeout)
 
     @property
     def ready(self):
@@ -120,7 +147,7 @@ class EngineState:
         result = (table, mu, str(history.index[-1].date()))
         with self._cache_lock:
             self._cache[key] = result
-            while len(self._cache) > 32:
+            while len(self._cache) > 400:
                 self._cache.popitem(last=False)
         return result
 

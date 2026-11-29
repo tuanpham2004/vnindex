@@ -3,13 +3,13 @@
   "use strict";
   const { fmt } = window.VR;
   const reduced = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-  const AXIS = "#CBD5E1", GRID = "#EEF2F6", TEXT2 = "#475569", TEXT3 = "#94A3B8";
+  const AXIS = "#CFCBC1", GRID = "#ECEAE4", TEXT2 = "#5F5C56", TEXT3 = "#9A968D";
 
   echarts.registerTheme("vnrisk", {
-    color: ["#1E4E8C", "#0F766E", "#5B3FA8", "#3B82C4", "#14B8A6", "#7C5CD6", "#7FB3E0", "#A78BFA"],
+    color: ["#3D5A80", "#2A7F62", "#C0662B", "#6F88AD", "#6FA896", "#D58E5C", "#9FB0C8", "#E4B48E"],
     backgroundColor: "transparent",
     textStyle: { fontFamily: "Inter, system-ui, 'Segoe UI', sans-serif", color: TEXT2 },
-    title: { textStyle: { color: "#0F172A", fontWeight: 600, fontSize: 14 } },
+    title: { textStyle: { color: "#1D1C1A", fontWeight: 600, fontSize: 14 } },
     legend: { textStyle: { color: TEXT2, fontSize: 12 }, icon: "roundRect", itemWidth: 12, itemHeight: 8 },
     categoryAxis: {
       axisLine: { lineStyle: { color: AXIS } }, axisTick: { show: false },
@@ -24,14 +24,14 @@
       axisLabel: { color: TEXT2, fontSize: 11, hideOverlap: true }, splitLine: { show: false },
     },
     tooltip: {
-      backgroundColor: "#FFFFFF", borderColor: "#E2E8F0", borderWidth: 1, padding: [8, 12],
-      textStyle: { color: "#0F172A", fontSize: 12 },
-      extraCssText: "box-shadow:0 4px 12px rgba(15,23,42,.08);border-radius:8px;",
+      backgroundColor: "#FBFAF7", borderColor: "#E2DFD7", borderWidth: 1, padding: [8, 12],
+      textStyle: { color: "#1D1C1A", fontSize: 12 },
+      extraCssText: "box-shadow:0 6px 20px rgba(29,28,26,.10);border-radius:8px;",
       axisPointer: { lineStyle: { color: TEXT3, type: "dashed" }, crossStyle: { color: TEXT3 } },
     },
     dataZoom: {
-      borderColor: "#E2E8F0", fillerColor: "rgba(30,78,140,.08)", handleStyle: { color: "#FFFFFF", borderColor: "#94A3B8" },
-      textStyle: { color: TEXT3, fontSize: 10 }, dataBackground: { lineStyle: { color: "#CBD5E1" }, areaStyle: { color: "#EEF2F6" } },
+      borderColor: "#E2DFD7", fillerColor: "rgba(29,28,26,.06)", handleStyle: { color: "#FBFAF7", borderColor: "#9A968D" },
+      textStyle: { color: TEXT3, fontSize: 10 }, dataBackground: { lineStyle: { color: "#CFCBC1" }, areaStyle: { color: "#ECEAE4" } },
       moveHandleSize: 0, brushSelect: false,
     },
   });

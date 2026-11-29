@@ -23,8 +23,8 @@
     <div class="field" style="margin-top:16px"><span>Mô hình hiển thị</span>
       <div class="legend-row">
         <template x-for="m in VR.MODELS" :key="m">
-          <button type="button" class="chip" :class="{ neutral: !selected.includes(m) }" :style="selected.includes(m) ? 'border-color:' + VR.MODEL_COLORS[m] + ';color:#0F172A' : 'opacity:.6'" @click="toggle(m)">
-            <i :style="'display:inline-block;width:9px;height:9px;border-radius:2px;background:' + VR.MODEL_COLORS[m]"></i><span x-text="m"></span>
+          <button type="button" class="chip" :class="{ neutral: !selected.includes(m) }" :style="selected.includes(m) ? 'border-color:' + VR.MODEL_LINE[m].color + ';color:var(--ink)' : 'opacity:.55'" @click="toggle(m)">
+            <svg width="18" height="8" aria-hidden="true"><line x1="1" y1="4" x2="17" y2="4" :stroke="VR.MODEL_LINE[m].color" stroke-width="2" stroke-linecap="round" :stroke-dasharray="VR.MODEL_LINE[m].style === 2 ? '5 3' : (VR.MODEL_LINE[m].style === 1 ? '1.5 2.5' : '')"/></svg><span x-text="m"></span>
           </button>
         </template>
       </div>
@@ -32,8 +32,8 @@
   </div>
 
   <div class="card">
-    <div class="card-head"><div><h2>Sigma dự báo và Sigma_Target</h2><p>Đường đậm màu xám đậm là Sigma_Target (proxy volatility thực tế)</p></div></div>
-    <div class="chart tall" x-ref="chart"></div>
+    <div class="card-head"><div><h2>Sigma dự báo và Sigma_Target</h2><p>Màu theo nhóm mô hình, kiểu nét phân biệt mô hình trong nhóm; đường đen đậm là Sigma_Target. Rê chuột lên chú giải để làm nổi bật, bấm để ẩn/hiện.</p></div></div>
+    <div x-ref="chart"></div>
     {{ note("Sigma_Target là proxy trong nghiên cứu, không phải volatility tiềm ẩn quan sát trực tiếp. Mỗi điểm là dự báo một phiên trước, dùng thông tin đến phiên liền trước.") }}
   </div>
 
