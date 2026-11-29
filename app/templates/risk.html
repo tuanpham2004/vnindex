@@ -56,7 +56,7 @@
               <template x-for="d in dates" :key="d"><option :value="d" x-text="VR.fmt.date(d)" :selected="d === sessionDate"></option></template>
             </select>
           </label>
-          <a class="btn" :href="exportUrl">{{ icon("download") }}Tải bảng VaR (CSV)</a>
+          <a class="btn" :href="exportUrl" @click="exportCsv($event)">{{ icon("download") }}Tải bảng VaR (CSV)</a>
         </div>
       </div>
       <div class="grid k4" x-show="session">
@@ -158,4 +158,4 @@
   </div>
 </div>
 {% endblock %}
-{% block scripts %}<script src="/static/js/pages/risk.js"></script>{% endblock %}
+{% block scripts %}<script src="{{ base }}/static/js/pages/risk.js"></script>{% endblock %}

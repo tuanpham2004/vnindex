@@ -10,12 +10,13 @@
   <div class="card">
     <div class="card-head">
       <div><h2>Giá mới nhất</h2>
+        {% if static_site %}<p class="faint" style="font-size:.78rem;margin:0" x-show="data" x-text="data ? 'Trang được tính lại lúc ' + new Date(data.built_at).toLocaleString('vi-VN') : ''"></p>{% endif %}
         <p x-text="data ? 'Dữ liệu nghiên cứu đến ' + VR.fmt.date(data.base_end) + (data.update_sessions ? ' · đã bổ sung ' + data.update_sessions + ' phiên, đến ' + VR.fmt.date(data.history_end) : ' · chưa có phiên bổ sung') : 'Đang đọc trạng thái…'"></p>
       </div>
       <div style="display:flex;gap:10px;flex-wrap:wrap">
-        <button type="button" class="btn" @click="sync()" :disabled="updating" title="Tải dữ liệu mà GitHub Actions đã cập nhật">{{ icon("download") }}Đồng bộ</button>
+        {% if not static_site %}<button type="button" class="btn" @click="sync()" :disabled="updating" title="Tải dữ liệu mà GitHub Actions đã cập nhật">{{ icon("download") }}Đồng bộ</button>{% endif %}
         <button type="button" class="btn primary" @click="refresh()" :disabled="updating || (data && !data.dispatch_available)"
-                :title="data && !data.dispatch_available ? 'Máy chủ chưa cấu hình GITHUB_DISPATCH_TOKEN' : 'Chạy workflow cập nhật giá trên GitHub Actions'">
+                :title="data && !data.dispatch_available ? '{{ 'Chưa cấu hình dịch vụ cập nhật' if static_site else 'Máy chủ chưa cấu hình GITHUB_DISPATCH_TOKEN' }}' : 'Chạy workflow cập nhật giá trên GitHub Actions'">
           <span x-show="!updating" style="display:inline-flex;gap:8px;align-items:center">{{ icon("history") }}Cập nhật giá mới nhất</span>
           <span x-show="updating" x-cloak style="display:inline-flex;gap:8px;align-items:center">{{ icon("loader-circle", "icon spin") }}Đang cập nhật…</span>
         </button>
@@ -27,9 +28,9 @@
   </div>
 
   <div class="card">
-    <div class="card-head"><div><h2>Dữ liệu đầu vào</h2><p x-text="'Mặc định dùng toàn bộ dữ liệu hiện có' + (data ? ' (đến ' + VR.fmt.date(data.history_end) + ')' : '') + '. Có thể bổ sung thủ công các phiên sau ngày đó.'"></p></div></div>
-    <div class="grid" style="grid-template-columns:minmax(0,1.6fr) minmax(0,1fr) auto;align-items:end;gap:18px">
-      <label class="dropzone" :class="{ over: dragging }" @dragover.prevent="dragging = true" @dragleave.prevent="dragging = false" @drop.prevent="onDrop($event)">
+    <div class="card-head"><div><h2>Dữ liệu đầu vào</h2><p x-text="'Mặc định dùng toàn bộ dữ liệu hiện có' + (data ? ' (đến ' + VR.fmt.date(data.history_end) + ')' : '') + '.{{ ' Chọn ngày bên dưới để xem dự báo tại một thời điểm trong quá khứ.' if static_site else ' Có thể bổ sung thủ công các phiên sau ngày đó.' }}'"></p></div></div>
+    <div class="grid" style="grid-template-columns:{{ 'minmax(0,1fr) auto' if static_site else 'minmax(0,1.6fr) minmax(0,1fr) auto' }};align-items:end;gap:18px">
+      {% if not static_site %}<label class="dropzone" :class="{ over: dragging }" @dragover.prevent="dragging = true" @dragleave.prevent="dragging = false" @drop.prevent="onDrop($event)">
         <input type="file" accept=".csv,.xlsx" x-ref="file" @change="onFile($event.target.files[0])" hidden>
         <span class="ico">{{ icon("file-spreadsheet") }}</span>
         <span style="min-width:0">
@@ -37,7 +38,7 @@
           <template x-if="file"><span><span class="file" x-text="file.name"></span><br><span class="muted" style="font-size:.82rem" x-text="VR.fmt.num(file.size / 1024, 1) + ' KB'"></span></span></template>
         </span>
         <button type="button" class="btn ghost small" x-show="file" x-cloak @click.prevent.stop="clearFile()" style="margin-left:auto">{{ icon("x") }}Bỏ file</button>
-      </label>
+      </label>{% endif %}
       <label class="field">
         <span>Dữ liệu đã biết đến hết ngày</span>
         <input class="input" type="date" x-model="cutoff" :min="minCutoff" :max="maxCutoff">
@@ -47,7 +48,7 @@
         <span x-show="running" x-cloak style="display:inline-flex;gap:8px;align-items:center">{{ icon("loader-circle", "icon spin") }}Đang chạy 8 mô hình…</span>
       </button>
     </div>
-    {{ note("File cần các cột Date, VN_Index, Open, High, Low, Volume; chỉ gồm phiên sau ngày dữ liệu cuối, không thiếu phiên, Volume cùng đơn vị (K/M/B). Cutoff sớm nhất là ngày kết thúc Validation.") }}
+    {% if static_site %}{{ note("Dự báo cho mọi ngày cutoff đã được tính sẵn bằng chính 8 mô hình đã lưu. Cutoff sớm nhất là ngày kết thúc Validation.") }}{% else %}{{ note("File cần các cột Date, VN_Index, Open, High, Low, Volume; chỉ gồm phiên sau ngày dữ liệu cuối, không thiếu phiên, Volume cùng đơn vị (K/M/B). Cutoff sớm nhất là ngày kết thúc Validation.") }}{% endif %}
     <div class="callout ok" style="margin-top:12px" x-show="result && result.uploaded_sessions" x-cloak>{{ icon("circle-check") }}<span x-text="result ? 'Đã ghép ' + result.uploaded_sessions + ' phiên mới, dữ liệu đến ' + VR.fmt.date(result.available_end) + '.' : ''"></span></div>
   </div>
 
@@ -121,4 +122,4 @@
   </div>
 </div>
 {% endblock %}
-{% block scripts %}<script src="/static/js/pages/forecast.js"></script>{% endblock %}
+{% block scripts %}<script src="{{ base }}/static/js/pages/forecast.js"></script>{% endblock %}

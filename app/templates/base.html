@@ -4,22 +4,22 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{{ page.title }} · VN-Risk AI</title>
-  <link rel="icon" href="/static/img/favicon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="/static/css/app.css">
+  <link rel="icon" href="{{ base }}/static/img/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="{{ base }}/static/css/app.css">
   <script>try { if (localStorage.getItem("vnrisk.present") === "1") document.documentElement.classList.add("present"); } catch (e) {}</script>
 </head>
 <body x-data="shell()" @keydown.window="onKey($event)">
 <div class="shell">
   <aside class="sidebar">
-    <a class="brand" href="/" style="text-decoration:none">
-      <img class="brand-mark" src="/static/img/logo.svg" alt="">
+    <a class="brand" href="{{ base }}/" style="text-decoration:none">
+      <img class="brand-mark" src="{{ base }}/static/img/logo.svg" alt="">
       <div><div class="brand-name">VN-Risk AI</div><div class="brand-sub">Volatility &amp; Risk</div></div>
     </a>
     <nav class="nav">
       {% set ns = namespace(group="") %}
       {% for p in pages %}
         {% if p.group != ns.group %}{% set ns.group = p.group %}<div class="nav-group">{{ p.group }}</div>{% endif %}
-        <a href="{{ p.path }}" class="{{ 'active' if p.key == page.key else '' }}">{{ icon(p.icon) }}<span>{{ p.title }}</span><span class="key">{{ loop.index }}</span></a>
+        <a href="{{ base }}{{ p.path }}" class="{{ 'active' if p.key == page.key else '' }}">{{ icon(p.icon) }}<span>{{ p.title }}</span><span class="key">{{ loop.index }}</span></a>
       {% endfor %}
     </nav>
     <div class="sidebar-foot">
@@ -48,12 +48,15 @@
   </div>
 </div>
 <div class="toast-host" id="toasts" aria-live="polite"></div>
-<script>window.VNRISK_PAGES = {{ pages | map(attribute="path") | list | tojson }};</script>
-<script src="/static/vendor/echarts.min.js"></script>
-<script src="/static/js/api.js"></script>
-<script src="/static/js/charts.js"></script>
-<script src="/static/js/shell.js"></script>
+<script>window.VNRISK = { base: {{ base | tojson }}, static: {{ static_site | tojson }}, workerUrl: {{ worker_url | tojson }} };
+  window.VNRISK_PAGES = {{ pages | map(attribute="path") | list | tojson }}.map(function (p) { return window.VNRISK.base + p; });</script>
+<script src="{{ base }}/static/vendor/echarts.min.js"></script>
+<script src="{{ base }}/static/js/api.js"></script>
+{% if static_site %}<script src="{{ base }}/static/js/static-api.js"></script>
+<script src="{{ base }}/static/js/assistant-offline.js"></script>{% endif %}
+<script src="{{ base }}/static/js/charts.js"></script>
+<script src="{{ base }}/static/js/shell.js"></script>
 {% block scripts %}{% endblock %}
-<script defer src="/static/vendor/alpine.min.js"></script>
+<script defer src="{{ base }}/static/vendor/alpine.min.js"></script>
 </body>
 </html>

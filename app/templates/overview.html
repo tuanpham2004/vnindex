@@ -15,7 +15,7 @@
   </section>
 
   <div class="grid k4">
-    {{ kpi("VN-Index cuối kỳ", "meta ? VR.fmt.num(meta.last_close, 2) : ''", "meta ? 'Phiên ' + VR.fmt.date(meta.data_end) : ''") }}
+    {{ kpi("VN-Index cuối kỳ", "meta ? VR.fmt.num(meta.last_close, 2) : ''", "meta ? 'Phiên ' + VR.fmt.date(meta.history_end) : ''") }}
     {{ kpi("Volatility proxy cuối kỳ", "meta ? VR.fmt.pct(meta.last_sigma_target, 2) : ''", "'Sigma_Target (Garman–Klass mở rộng)'") }}
     {{ kpi("Mô hình MSE thấp nhất (Test)", "ov ? ov.best_test_mse.model : ''", "ov ? 'MSE = ' + VR.fmt.sci(ov.best_test_mse.mse) : ''", text=True) }}
     {{ kpi("Số mô hình", "'8'", "'3 kinh tế lượng · 2 học sâu · 3 hybrid'") }}
@@ -43,19 +43,19 @@
   </div>
 
   <div class="grid k3">
-    <a class="card feature" href="/forecast">
+    <a class="card feature" href="{{ base }}/forecast">
       <span class="ico">{{ icon("crosshair") }}</span>
       <h3>Dự báo biến động T+1</h3>
       <p class="muted" style="margin:0">Chạy 8 mô hình đã lưu, bổ sung dữ liệu OHLCV mới và mô phỏng VaR cho phiên kế tiếp.</p>
       <span class="go">Mở dự báo {{ icon("arrow-right") }}</span>
     </a>
-    <a class="card feature" href="/risk">
+    <a class="card feature" href="{{ base }}/risk">
       <span class="ico">{{ icon("shield-check") }}</span>
       <h3>Quản trị rủi ro</h3>
       <p class="muted" style="margin:0">VaR 95%/99%, vi phạm và kiểm định backtest trên tập Test; phân tích hiệu chỉnh Hybrid.</p>
       <span class="go">Mở quản trị rủi ro {{ icon("arrow-right") }}</span>
     </a>
-    <a class="card feature" href="/assistant">
+    <a class="card feature" href="{{ base }}/assistant">
       <span class="ico">{{ icon("message-square") }}</span>
       <h3>Trợ lý nghiên cứu</h3>
       <p class="muted" style="margin:0">Hỏi đáp tiếng Việt dựa trên dữ liệu và mô hình; chế độ nội bộ không cần internet.</p>
@@ -64,4 +64,4 @@
   </div>
 </div>
 {% endblock %}
-{% block scripts %}<script src="/static/js/pages/overview.js"></script>{% endblock %}
+{% block scripts %}<script src="{{ base }}/static/js/pages/overview.js"></script>{% endblock %}

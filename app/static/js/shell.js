@@ -34,7 +34,8 @@ document.addEventListener("alpine:init", () => {
       if (e.key === "p" || e.key === "P") { e.preventDefault(); this.togglePresent(); return; }
       const n = parseInt(e.key, 10);
       const pages = window.VNRISK_PAGES || [];
-      if (n >= 1 && n <= pages.length && location.pathname !== pages[n - 1]) window.location.href = pages[n - 1];
+      const clean = (u) => u.replace(/\/+$/, "") || "/";
+      if (n >= 1 && n <= pages.length && clean(location.pathname) !== clean(pages[n - 1])) window.location.href = pages[n - 1];
     },
   }));
 });

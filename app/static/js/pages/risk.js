@@ -22,6 +22,20 @@ document.addEventListener("alpine:init", () => {
     },
     get exportUrl() { return `/api/risk/export?model=${encodeURIComponent(this.model)}&confidence=${this.confidence}&capital=${this.capital}`; },
 
+    exportCsv(e) {
+      if (!(window.VNRISK && window.VNRISK.static) || !this.res) return; // server: normal download link
+      e.preventDefault();
+      const cols = ["Date", "Actual_Return", "rolling_mean", "Sigma", "VaR_Threshold", "Violation", "VaR_VND", "Actual_Loss_VND"];
+      const val = (v) => (typeof v === "boolean" ? (v ? "True" : "False") : v);
+      const lines = [cols.join(",")].concat(this.res.series.map((r) => cols.map((c) => val(r[c])).join(",")));
+      const blob = new Blob(["\ufeff" + lines.join("\n") + "\n"], { type: "text/csv;charset=utf-8" });
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = `var_${this.model}_${this.confidence}.csv`;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+    },
+
     async init() {
       await this.load();
       await this.loadHybrid();

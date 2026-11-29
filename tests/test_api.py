@@ -66,10 +66,14 @@ def test_overview(client):
 
 @pytest.mark.parametrize("rng", ["1y", "3y", "all"])
 def test_market(client, rng):
+    from app.api.state import state
+
     body = strict_json(client.get(f"/api/market?range={rng}"))
-    assert body["rows"][-1]["Date"] == "2025-12-31"
+    assert body["rows"][-1]["Date"] == f"{state.history.index[-1]:%Y-%m-%d}"
     if rng == "all":
-        assert len(body["rows"]) == 3992
+        assert len(body["rows"]) == len(state.history)  # research data + appended sessions
+        base_rows = {r["Date"]: r for r in body["rows"][:3992]}
+        assert base_rows["2025-12-31"]["VN_Index"] == 1784.49
 
 
 def test_market_bad_range(client):

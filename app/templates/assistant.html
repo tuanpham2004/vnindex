@@ -13,7 +13,7 @@
       <div class="field"><span>Chế độ</span>
         <div class="segmented">
           <button type="button" :class="{ on: mode === 'offline' }" @click="setMode('offline')">Nội bộ</button>
-          <button type="button" :class="{ on: mode === 'llm' }" @click="setMode('llm')" :disabled="!llmAvailable" :style="!llmAvailable ? 'opacity:.5;cursor:not-allowed' : ''" :title="llmAvailable ? 'Dùng ' + llmModel : 'Chưa bật: cần OPENAI_API_KEY trong file .env trên máy chủ'">AI (OpenAI)</button>
+          {% if not static_site %}<button type="button" :class="{ on: mode === 'llm' }" @click="setMode('llm')" :disabled="!llmAvailable" :style="!llmAvailable ? 'opacity:.5;cursor:not-allowed' : ''" :title="llmAvailable ? 'Dùng ' + llmModel : 'Chưa bật: cần OPENAI_API_KEY trong file .env trên máy chủ'">AI (OpenAI)</button>{% endif %}
         </div>
       </div>
       <label class="callout" x-show="mode === 'llm'" x-cloak style="cursor:pointer;align-items:flex-start">
@@ -77,4 +77,4 @@
   </div>
 </div>
 {% endblock %}
-{% block scripts %}<script src="/static/js/pages/assistant.js"></script>{% endblock %}
+{% block scripts %}<script src="{{ base }}/static/js/pages/assistant.js"></script>{% endblock %}

@@ -83,6 +83,31 @@ def market_frame():
     return data.market()
 
 
+_extended_cache = {}
+
+
+def extended_market():
+    """Research market data plus sessions appended from data/updates (r, sigma_target via make_features)."""
+    base = market_frame()
+    if not state.ready:
+        return base
+    history = state.history
+    key = (len(history), f"{history.index[-1]:%Y-%m-%d}")
+    if key not in _extended_cache:
+        if len(history) == len(state.base_history):
+            frame = base
+        else:
+            from app.services.prediction import make_features
+
+            f = make_features(history, model_config()["fiszeder_scale"])
+            extra = f.loc[f.index > base.Date.iloc[-1], ["VN_Index", "Open", "High", "Low", "Volume", "r", "sigma_target"]]
+            extra = extra.rename_axis("Date").reset_index()
+            frame = pd.concat([base, extra], ignore_index=True)
+        _extended_cache.clear()
+        _extended_cache[key] = frame
+    return _extended_cache[key]
+
+
 def min_sigma():
     return float(model_config()["min_sigma"])
 
@@ -137,7 +162,7 @@ def meta():
     cfg = model_config()
     market = market_frame()
     test = test_frame()
-    last = market.iloc[-1]
+    last = extended_market().iloc[-1]
     lambdas = data.lambdas()
     return {
         "data_start": f"{market.Date.iloc[0]:%Y-%m-%d}",
@@ -158,7 +183,7 @@ def meta():
         "lambdas": records(lambdas[["Hybrid", "Lambda"]]),
         "last_close": float(last.VN_Index),
         "last_sigma_target": float(last.sigma_target),
-        "history_end": f"{state.history.index[-1]:%Y-%m-%d}" if state.ready else None,
+        "history_end": f"{last.Date:%Y-%m-%d}",
         "llm_available": bool(config.OPENAI_API_KEY),
         "llm_model": config.OPENAI_MODEL,
     }
@@ -166,7 +191,7 @@ def meta():
 
 @router.get("/overview")
 def overview():
-    market = market_frame()
+    market = extended_market()
     scores = data.scores()
     bt = data.backtest()
     dm = data.dm()
@@ -195,7 +220,7 @@ def overview():
 
 @router.get("/market")
 def market(range: str = Query("1y", pattern="^(1y|3y|all)$")):
-    df = market_frame()
+    df = extended_market()
     if range != "all":
         years = 1 if range == "1y" else 3
         df = df.loc[df.Date > df.Date.iloc[-1] - pd.DateOffset(years=years)]

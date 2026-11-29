@@ -103,57 +103,65 @@ API documentation is available at `/api/docs` while the server is running.
 
 `verify.py` replays the whole Test period through the inference engine. It must match `results/test_predictions.csv` for all 8 models within `1e-7`, and it recomputes the VaR backtests against `results/var_backtest.csv`. Flags `--models --risk --assistant --data` run single checks.
 
-## Deployment (GitHub Actions)
+## Deployment: public website (GitHub Pages + GitHub Actions)
+
+The public site **https://tuanpham2004.github.io/vnindex** is fully static, so no server or paid hosting is needed. GitHub Actions does all the computing and Pages serves the result.
+
+```
+16:45 Mon–Fri, or the "Cập nhật giá mới nhất" button (via Cloudflare Worker)
+   → Update prices   fetch new sessions, validate, commit data/updates/
+   → Site            run the thesis code on all data, precompute every result as JSON,
+                     render the 8 pages, check them against the server app, publish to Pages
+```
 
 | Workflow | Trigger | What it does |
 |---|---|---|
-| `Update prices` (`.github/workflows/update-prices.yml`) | weekdays 16:45 VN, web button, manual | Fetches and validates new sessions, commits `data/updates/`, triggers `Deploy` |
-| `CI` (`.github/workflows/ci.yml`) | push / pull request | Installs CPU torch and the requirements, runs `scripts/verify.py` (1e-7 gate) and `pytest` |
-| `Deploy` (`.github/workflows/deploy.yml`) | after `CI` succeeds on `main`, or manually | Builds the Docker image and publishes `ghcr.io/<owner>/<repo>:latest`; then deploys to a Hugging Face Space if configured |
+| `Update prices` (`update-prices.yml`) | weekdays 16:45 VN, the web button, manual | Fetches and validates new sessions, commits `data/updates/`, triggers `Site` |
+| `Site` (`site.yml`) | push to `main`, after `Update prices`, manual | Deploys the Worker, builds the static site (`scripts/build_static.py`), runs the parity gate (`scripts/check_static.py`), publishes to Pages |
+| `CI` (`ci.yml`) | push / pull request | `scripts/verify.py` (1e-7 gate) and `pytest` |
+| `Deploy` (`deploy.yml`) | after `CI` on `main`, manual | Publishes the Docker image of the full app to `ghcr.io/<owner>/<repo>` |
 
-To enable the live demo on Hugging Face Spaces (free CPU tier, 16 GB RAM):
+What the static site keeps and drops:
 
-1. Create a Hugging Face account and an access token with **write** permission.
-2. In the GitHub repository, open **Settings → Secrets and variables → Actions**:
-   - add the secret `HF_TOKEN` = the token;
-   - add the variable `HF_SPACE` = `<hf-username>/vnindex` (the Space is created automatically).
-3. Re-run the `Deploy` workflow. The app will be available at `https://huggingface.co/spaces/<hf-username>/vnindex`.
+- **Same numbers as the server app.** `build_static.py` saves the FastAPI responses themselves. `check_static.py` opens the built site in a browser and compares 188 requests (forecasts at many cutoffs, risk for all models and confidence levels at several capitals, hybrid, historical windows, VaR, assistant answers) with the server. The publish stops on any difference.
+- **T+1 forecasts are precomputed for every cutoff** from the end of Validation to the latest session. Unchanged cutoffs are reused between builds, keyed by a fingerprint of the data and the model files, so a daily update only computes the new days.
+- **Kept:** the offline assistant, ported line by line to JavaScript (`assistant-offline.js`).
+- **Not available on the static site:** CSV upload and the OpenAI mode. Both remain in the full app (`run.ps1` or the Docker image).
 
-Without these settings, only the Docker image is published.
+### One-time setup (repository owner)
 
-### Latest prices (GitHub Actions as the update engine)
+1. **Settings → Pages → Source: GitHub Actions.**
+2. Secrets (**Settings → Secrets and variables → Actions → Secrets**):
+   - `DISPATCH_TOKEN`: a fine-grained GitHub token. Repository access: this repository only. Permission: **Actions: Read and write**.
+   - `CLOUDFLARE_API_TOKEN`: a Cloudflare API token made from the *Edit Cloudflare Workers* template.
+   - `CLOUDFLARE_ACCOUNT_ID`: your Cloudflare account ID.
 
-`Update prices` (`.github/workflows/update-prices.yml`) appends new sessions to `data/updates/vnindex_updates.csv`. It runs in three ways: on weekdays at 16:45 Vietnam time, from the **Cập nhật giá mới nhất** button on the *Dự báo T+1* page, or by hand from the Actions tab.
+   A free Cloudflare account works; no card is needed. Pick a `workers.dev` subdomain once in the dashboard.
+3. Run the `Site` workflow.
 
-1. Fetch daily VNINDEX bars from VNDirect's public chart endpoint. No key is needed; the endpoint is unofficial.
-2. Check that the overlapping closes match the data already stored. Stop if they don't.
-3. Convert the bars to the base-data convention:
+The Cloudflare Worker (`worker/`) holds `DISPATCH_TOKEN`, because a static page cannot keep a secret. It exposes `POST /refresh` (starts `Update prices`, at most once every 5 minutes) and `GET /status`. To use a Worker URL other than the one the deploy reports, set the repository variable `WORKER_URL`.
+
+### Price source
+
+`Update prices` fetches daily VNINDEX bars from VNDirect's public chart endpoint. No key is needed; the endpoint is unofficial. The workflow then:
+
+1. Checks that the overlapping closes match the data already stored, and stops if they don't.
+2. Converts the bars to the base-data convention:
    - Open = previous close;
    - High/Low widened to include the previous close;
    - Volume rounded to 10,000.
 
    On the 2025 overlap this reproduces Close and Open exactly, and High/Low on 95–99 % of days. Replacing the last 150 base sessions with converted VNDirect bars moves the T+1 sigma of every model by less than 0.04 % (relative).
-4. Validate with the thesis' own `normalize_market` / `append_new`, run a forecast sanity check, commit the file and redeploy.
+3. Validates with the thesis' own `normalize_market` / `append_new`, runs a forecast sanity check, and commits.
 
-`data/market_data.csv`, the models and `results/` are never modified, and nothing is retrained. The web app merges the updates at startup. The button triggers the workflow, follows its progress, and pulls the result via **Đồng bộ**, so new data is used before the redeploy finishes.
+`data/market_data.csv`, the models and `results/` are never modified, and nothing is retrained.
 
-To enable the button on the deployed site, the repository owner creates a fine-grained personal access token:
-- repository access: this repository only;
-- permission: **Actions: Read and write**.
-
-Add it as the GitHub secret `DISPATCH_TOKEN`. The `Deploy` workflow copies it into the Space as `GITHUB_DISPATCH_TOKEN`. For local use, put it in `.env`. Without a token, **Đồng bộ** still pulls what the scheduled workflow has committed.
-
-To run the updater locally:
+To update and build locally:
 
 ```powershell
 .\.venv\Scripts\python.exe scripts\update_prices.py
-``` To run the image yourself:
-
-```powershell
-docker run -p 7860:7860 ghcr.io/<owner>/<repo>:latest
+.\.venv\Scripts\python.exe scripts\build_static.py --out site
 ```
-
-Then open `http://localhost:7860`. The optional `OPENAI_API_KEY` can be passed with `-e OPENAI_API_KEY=...` (or as a Space secret); it is never baked into the image.
 
 ## Limitations & disclaimer
 

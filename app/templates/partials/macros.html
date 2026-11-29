@@ -1,5 +1,5 @@
 {% macro icon(name, cls="icon") -%}
-<svg class="{{ cls }}" aria-hidden="true"><use href="/static/vendor/lucide-sprite.svg#i-{{ name }}"></use></svg>
+<svg class="{{ cls }}" aria-hidden="true"><use href="{{ base }}/static/vendor/lucide-sprite.svg#i-{{ name }}"></use></svg>
 {%- endmacro %}
 
 {% macro note(text) -%}

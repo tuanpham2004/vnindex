@@ -6,6 +6,8 @@ from app.config import ROOT
 
 router = APIRouter(include_in_schema=False)
 templates = Jinja2Templates(directory=ROOT / "app" / "templates")
+# Globals let the same templates render the server app (base "") and the static GitHub Pages site.
+templates.env.globals.update(base="", static_site=False, worker_url=None)
 
 PAGES = [
     {"key": "overview", "path": "/", "title": "Tổng quan", "icon": "layout-dashboard", "group": "Tổng quan",
@@ -67,13 +69,13 @@ for _p in PAGES:
         router.add_api_route(_p["path"], _page(_p["key"]), methods=["GET"])
 
 
-@router.get("/methodology")
-async def methodology(request: Request):
-    from app.api.routes import model_config
-    from app.services.assistant import NOTES
-    from app.services import data
-
+def methodology_context():
+    """Extra template context for the Methodology page (shared with the static build)."""
     import pandas as pd
+
+    from app.api.routes import model_config
+    from app.services import data
+    from app.services.assistant import NOTES
 
     cfg = model_config()
     market = data.market()
@@ -91,5 +93,10 @@ async def methodology(request: Request):
          "range": f"{val_end + pd.Timedelta(days=1):%d/%m/%Y} – {end:%d/%m/%Y}"},
     ]
     notes = {key: text for key, _, text in NOTES}
-    return render(request, "methodology", cfg=cfg, notes=notes, timeline=timeline,
-                  lambdas=data.lambdas()[["Hybrid", "Lambda"]].to_dict("records"))
+    return {"cfg": cfg, "notes": notes, "timeline": timeline,
+            "lambdas": data.lambdas()[["Hybrid", "Lambda"]].to_dict("records")}
+
+
+@router.get("/methodology")
+async def methodology(request: Request):
+    return render(request, "methodology", **methodology_context())

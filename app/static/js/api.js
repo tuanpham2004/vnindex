@@ -29,6 +29,15 @@
   }
 
   async function request(url, options) {
+    if (window.VNRISK && window.VNRISK.static && window.VRStatic) {
+      try {
+        return await window.VRStatic.handle(url, options);
+      } catch (e) {
+        const err = e instanceof Error ? e : new Error(String(e));
+        if (!(options && options.silent)) toast(err.message);
+        throw err;
+      }
+    }
     let res;
     try {
       res = await fetch(url, options);

@@ -1,0 +1,99 @@
+name: Site
+
+# Builds the static website (GitHub Pages) with every result precomputed by the thesis code,
+# checks it against the server app, and publishes it. Also deploys the Cloudflare Worker that
+# lets the "Cập nhật giá mới nhất" button start the Update prices workflow.
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  worker:
+    name: Deploy update relay (Cloudflare Worker)
+    runs-on: ubuntu-latest
+    outputs:
+      url: ${{ steps.url.outputs.url }}
+    env:
+      CF_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: check
+        run: echo "enabled=$([ -n "$CF_TOKEN" ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
+      - name: Configure worker
+        if: steps.check.outputs.enabled == 'true'
+        run: |
+          {
+            echo "REPO = \"${GITHUB_REPOSITORY}\""
+            echo "ALLOWED_ORIGIN = \"https://${GITHUB_REPOSITORY_OWNER,,}.github.io\""
+          } >> worker/wrangler.toml
+      - name: Deploy worker
+        id: deploy
+        if: steps.check.outputs.enabled == 'true'
+        uses: cloudflare/wrangler-action@v3
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          workingDirectory: worker
+          command: deploy
+          secrets: |
+            DISPATCH_TOKEN
+        env:
+          DISPATCH_TOKEN: ${{ secrets.DISPATCH_TOKEN }}
+      - id: url
+        run: echo "url=${{ vars.WORKER_URL || steps.deploy.outputs.deployment-url }}" >> "$GITHUB_OUTPUT"
+
+  build:
+    name: Build & verify static site
+    needs: worker
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      KERAS_BACKEND: torch
+      PYTHONIOENCODING: utf-8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: pip
+      - name: Install dependencies (CPU torch)
+        run: |
+          python -m pip install --upgrade pip
+          pip install torch==2.15.0 --index-url https://download.pytorch.org/whl/cpu
+          pip install -r requirements.txt playwright
+      - name: Numerical regression gate
+        run: python scripts/verify.py --models --risk
+      - name: Build site
+        run: |
+          OWNER="${GITHUB_REPOSITORY_OWNER,,}"
+          NAME="${{ github.event.repository.name }}"
+          python scripts/build_static.py --out site --base "/${NAME}" \
+            --worker-url "${{ needs.worker.outputs.url }}" \
+            --reuse-from "https://${OWNER}.github.io/${NAME}/data/forecast.json"
+      - name: Parity check (static site == server app)
+        run: python scripts/check_static.py --site site --base "/${{ github.event.repository.name }}"
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+
+  deploy:
+    name: Publish to GitHub Pages
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

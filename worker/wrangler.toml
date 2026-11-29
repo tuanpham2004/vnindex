@@ -1,0 +1,10 @@
+# Cloudflare Worker that relays the "Cập nhật giá mới nhất" button to GitHub Actions.
+# Deployed by .github/workflows/site.yml; REPO and ALLOWED_ORIGIN are passed with --var there.
+name = "vnindex-updater"
+main = "src/index.js"
+compatibility_date = "2025-01-01"
+workers_dev = true
+
+[vars]
+WORKFLOW = "update-prices.yml"
+BRANCH = "main"

@@ -3,6 +3,6 @@
 <div class="card empty" style="padding:64px 16px">
   <h1 style="margin-bottom:10px">{{ status_code }}</h1>
   <p class="muted">{{ "Không tìm thấy trang yêu cầu." if status_code == 404 else "Đã xảy ra lỗi." }}</p>
-  <a class="btn primary" href="/">Về trang Tổng quan</a>
+  <a class="btn primary" href="{{ base }}/">Về trang Tổng quan</a>
 </div>
 {% endblock %}

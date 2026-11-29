@@ -1,5 +1,8 @@
 name: Deploy
 
+# Publishes the Docker image of the full app (FastAPI, upload, OpenAI mode) to GHCR.
+# The public website is built by site.yml (GitHub Pages).
+
 on:
   workflow_run:
     workflows: [CI]
@@ -35,59 +38,3 @@ jobs:
             ${{ steps.name.outputs.image }}:${{ github.sha }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
-
-  huggingface:
-    name: Deploy to Hugging Face Space
-    needs: image
-    runs-on: ubuntu-latest
-    env:
-      HF_TOKEN: ${{ secrets.HF_TOKEN }}
-      HF_SPACE: ${{ vars.HF_SPACE }}
-      DISPATCH_TOKEN: ${{ secrets.DISPATCH_TOKEN }}
-    steps:
-      - name: Check configuration
-        id: cfg
-        run: |
-          if [ -z "$HF_TOKEN" ] || [ -z "$HF_SPACE" ]; then
-            echo "HF_TOKEN secret or HF_SPACE variable not set - skipping deploy."
-            echo "enabled=false" >> "$GITHUB_OUTPUT"
-          else
-            echo "enabled=true" >> "$GITHUB_OUTPUT"
-          fi
-      - uses: actions/checkout@v4
-        if: steps.cfg.outputs.enabled == 'true'
-      - uses: actions/setup-python@v5
-        if: steps.cfg.outputs.enabled == 'true'
-        with:
-          python-version: "3.13"
-      - name: Upload to Space
-        if: steps.cfg.outputs.enabled == 'true'
-        run: |
-          pip install huggingface_hub
-          mkdir -p /tmp/space
-          cp -r Dockerfile .dockerignore requirements.txt app data models results /tmp/space/
-          cat > /tmp/space/README.md <<'MD'
-          ---
-          title: VN-Risk AI
-          sdk: docker
-          app_port: 7860
-          pinned: false
-          ---
-          VN-Index volatility forecasting and one-day VaR (research demo).
-          MD
-          sed -i 's/^          //' /tmp/space/README.md
-          python - <<'PY'
-          import os
-          from huggingface_hub import HfApi
-          api = HfApi(token=os.environ["HF_TOKEN"])
-          space = os.environ["HF_SPACE"]
-          api.create_repo(space, repo_type="space", space_sdk="docker", exist_ok=True)
-          # Settings for the "Cập nhật giá" button (token stays server-side in the Space).
-          api.add_space_variable(space, "GITHUB_REPO", os.environ["GITHUB_REPOSITORY"])
-          if os.environ.get("DISPATCH_TOKEN"):
-              api.add_space_secret(space, "GITHUB_DISPATCH_TOKEN", os.environ["DISPATCH_TOKEN"])
-          api.upload_folder(folder_path="/tmp/space", repo_id=space, repo_type="space",
-                            commit_message=f"Deploy {os.environ['GITHUB_SHA'][:7]}",
-                            delete_patterns=["app/**", "data/**", "models/**", "results/**"])
-          print(f"Deployed: https://huggingface.co/spaces/{space}")
-          PY

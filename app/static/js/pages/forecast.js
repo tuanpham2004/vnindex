@@ -65,8 +65,11 @@ document.addEventListener("alpine:init", () => {
         }
         if (!run || run.status !== "completed") { this.setStage("Workflow chạy lâu hơn dự kiến. Bấm “Đồng bộ” sau khi nó hoàn tất.", "", start.actions_url); return; }
         if (run.conclusion !== "success") { this.setStage("Workflow cập nhật thất bại; dữ liệu hiện tại được giữ nguyên.", "risk", run.url); return; }
+        if (run.changed === false) { this.setStage("Không có phiên giao dịch mới; dữ liệu đã là mới nhất.", "ok", run.url); return; }
+        const isStatic = window.VNRISK && window.VNRISK.static;
+        if (isStatic) this.setStage("Đã có giá mới. Đang tính lại 8 mô hình và dựng lại trang web (thường 3–5 phút)…", "", run.url);
         const res = await VR.api.post("/api/data/sync", {});
-        this.setStage(res.message + " Bản deploy cũng đang được làm mới.", "ok", run.url);
+        this.setStage(res.message + (isStatic ? "" : " Bản deploy cũng đang được làm mới."), "ok", run.url);
         await this.afterNewData(res);
       } catch (e) {
         this.setStage(e.message, "risk");
