@@ -3,8 +3,8 @@
 {% block content %}
 <div x-data="assistantPage()" class="stack">
   <div class="page-head">
-    <div><div class="eyebrow">Trợ lý nghiên cứu</div><h1>{{ page.title }}</h1><p>{{ page.purpose }} Không huấn luyện lại mô hình.</p></div>
-    <span class="chip" :class="mode === 'offline' ? 'accent' : 'warn'">{{ icon("shield") }}<span x-text="mode === 'offline' ? 'Chế độ nội bộ · không cần internet' : 'Chế độ AI · gửi dữ liệu tới OpenAI'"></span></span>
+    <div><div class="eyebrow">Trợ lý nghiên cứu</div><h1>{{ page.title }} <span class="beta big">Beta</span></h1><p>{{ page.purpose }} Không huấn luyện lại mô hình.</p></div>
+    <span class="chip" :class="mode === 'offline' ? 'accent' : 'warn'">{{ icon("shield") }}<span x-text="mode === 'offline' ? 'Chế độ nội bộ · số liệu cố định, không cần AI' : 'Chế độ AI (Beta) · gửi câu hỏi tới ' + aiProvider"></span></span>
   </div>
 
   <div class="grid side-main">
@@ -13,12 +13,13 @@
       <div class="field"><span>Chế độ</span>
         <div class="segmented">
           <button type="button" :class="{ on: mode === 'offline' }" @click="setMode('offline')">Nội bộ</button>
-          {% if not static_site %}<button type="button" :class="{ on: mode === 'llm' }" @click="setMode('llm')" :disabled="!llmAvailable" :style="!llmAvailable ? 'opacity:.5;cursor:not-allowed' : ''" :title="llmAvailable ? 'Dùng ' + llmModel : 'Chưa bật: cần OPENAI_API_KEY trong file .env trên máy chủ'">AI (OpenAI)</button>{% endif %}
+          <button type="button" :class="{ on: mode === 'llm' }" @click="setMode('llm')" :disabled="!llmAvailable" :style="!llmAvailable ? 'opacity:.5;cursor:not-allowed' : ''"
+                  :title="llmAvailable ? 'Dùng ' + aiProvider : '{{ 'Chưa bật dịch vụ AI cho trang này' if static_site else 'Chưa bật: cần OPENAI_API_KEY trong file .env trên máy chủ' }}'">AI <span class="beta">Beta</span></button>
         </div>
       </div>
       <label class="callout" x-show="mode === 'llm'" x-cloak style="cursor:pointer;align-items:flex-start">
         <input type="checkbox" x-model="consent" style="margin-top:3px">
-        <span>Đồng ý gửi câu hỏi và kết quả công cụ tới OpenAI. Có thể phát sinh phí; không nhập thông tin cá nhân hoặc dữ liệu bí mật.</span>
+        <span x-text="'Đồng ý gửi câu hỏi và số liệu nghiên cứu liên quan tới ' + aiProvider + '. Tính năng thử nghiệm (Beta): câu trả lời có thể chưa chính xác, hãy đối chiếu với các trang số liệu. Không nhập thông tin cá nhân.'"></span>
       </label>
       <label class="field"><span>Mô hình mặc định</span>
         <select class="input" x-model="settings.model" @change="settingsChanged()">

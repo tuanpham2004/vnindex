@@ -150,9 +150,68 @@
     return { answer: lines.join("\n\n"), sources: [d.source] };
   }
 
-  /** Same contract as POST /api/assistant (offline mode). */
+  // ---------- AI (Beta): grounded answers from a compact research context ----------
+  const P = (v, d) => (v === null || v === undefined ? "—" : VR.fmt.pct(v, d === undefined ? 3 : d));
+  const G = (v) => (v === null || v === undefined ? "—" : VR.fmt.num(v, 4));
+
+  function buildContext(question, settings, data, forecast, meta) {
+    const conf = settings.confidence || 99, capital = Number(settings.capital === undefined ? 1e8 : settings.capital);
+    const z = meta.z[String(conf)];
+    const lines = [];
+    lines.push(`[Thiết lập] mô hình mặc định: ${settings.model || "ALL"}; độ tin cậy VaR: ${conf}%; vốn mô phỏng: ${VR.fmt.int(capital)} VND; tập đánh giá: ${settings.split || "Test"}; thước đo: ${settings.metric || "MSE"}; dữ liệu đến hết ${VR.fmt.date(forecast.cutoff)}.`);
+    lines.push(`[Dự báo T+1] cho phiên liền sau ${VR.fmt.date(forecast.cutoff)}; mu (trung bình 60 lợi suất) = ${P(forecast.mu, 4)}.`);
+    forecast.rows.forEach((r) => {
+      const q = forecast.mu + z * r.Sigma, v = Math.max(0, capital * -Math.expm1(q));
+      let t = `- ${r.Model}: sigma ${P(r.Sigma)}; ngưỡng VaR ${conf}% ${P(q, 3)}; VaR ${VR.fmt.int(v)} VND`;
+      if (r.Baseline !== null && r.Baseline !== undefined) t += `; baseline ${P(r.Baseline)}; hiệu chỉnh λ×residual ${VR.fmt.num((r.Sigma - r.Baseline) * 100, 3)} điểm %; λ ${VR.fmt.num(r.Lambda, 2)}`;
+      lines.push(t);
+    });
+    ["Test", "Validation"].forEach((split) => {
+      const d = data.scores[`${split}|MSE`];
+      lines.push(`[Điểm số ${split}] xếp theo MSE tăng dần (N=${d.rows[0].N}):`);
+      d.rows.forEach((r, i) => lines.push(`- ${i + 1}. ${r.Model}: MSE ${VR.fmt.sci(r.MSE, 4)}; MAE ${P(r.MAE, 4)}`));
+    });
+    ["99", "95"].forEach((c) => {
+      const d = data.backtest[c];
+      lines.push(`[Backtest VaR ${c}%] tập Test ${d.period[0]}–${d.period[1]}, kỳ vọng ${VR.fmt.num(d.rows[0].Expected_Hits, 1)} vi phạm:`);
+      d.rows.forEach((r) => lines.push(`- ${r.Model}: ${r.Hits}/${r.N} vi phạm (${P(r.Hit_Rate, 2)}); Kupiec p=${G(r.Kupiec_p)} (${r.Kupiec_p_Decision}); Christoffersen p=${G(r.Independence_p)}; Conditional Coverage p=${G(r.Conditional_Coverage_p)} (${r.Conditional_Coverage_p_Decision})`));
+    });
+    lines.push("[Diebold–Mariano một phía, hiệu chỉnh Holm, 5%]");
+    data.dm.rows.forEach((r) => lines.push(`- ${r.Better_Model} so với ${r.Reference}: DM=${VR.fmt.num(r.DM, 3)}; p Holm=${G(r.P_Holm)}; ${r.Significant ? "bác bỏ H0 (tốt hơn có ý nghĩa)" : "không bác bỏ H0"}`));
+    lines.push(`[Cấu hình] lookback ${data.config.config.lookback} phiên; ${data.config.config.features.length} đặc trưng: ${data.config.config.features.join(", ")}; λ: ${data.config.lambdas.map((l) => `${l.Hybrid}=${VR.fmt.num(l.Lambda, 2)}`).join(", ")}.`);
+    lines.push("[Ghi chú phương pháp]");
+    retrieve(question, data.notes).forEach((n) => lines.push(`- ${n}`));
+    return lines.join("\n");
+  }
+
+  async function aiAnswer(body, api) {
+    const cfg = window.VNRISK || {};
+    if (!cfg.workerUrl) throw new api.ApiError("Trợ lý AI (Beta) chưa được bật cho trang này.");
+    if (!body.consent) throw new api.ApiError("Cần đồng ý gửi câu hỏi tới dịch vụ AI trước khi dùng chế độ AI.");
+    const question = String(body.question || "").trim();
+    const [meta, data, fc] = await Promise.all([api.loadMeta(), api.load("assistant.json"), api.forecastAt(body.cutoff || null)]);
+    const forecast = { cutoff: fc.key, mu: fc.item.mu, rows: fc.rows };
+    const context = buildContext(question, body, data, forecast, meta);
+    const history = (body.chat_history || []).slice(-4);
+    let res, out;
+    try {
+      res = await fetch(cfg.workerUrl + "/assistant", { method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ question, context, history }) });
+      out = await res.json().catch(() => ({}));
+    } catch (e) { res = null; out = { error: "Không kết nối được dịch vụ AI." }; }
+    if (res && res.ok && out.answer) {
+      return { answer: out.answer, sources: [`Trợ lý AI (Beta) · Cloudflare Workers AI · ${out.model.replace("@cf/", "")}`, "Ngữ cảnh: dự báo T+1, điểm số, backtest, DM, cấu hình, ghi chú phương pháp"],
+               evidence: [{ context }], mode: "llm", cutoff: fc.key, understood: true };
+    }
+    // Fallback: the offline assistant still answers, with a short notice.
+    const offline = await answer(Object.assign({}, body, { mode: "offline" }), api);
+    const reason = (out && out.error) || "Dịch vụ AI không phản hồi.";
+    return Object.assign(offline, { answer: `(${reason} Trả lời bằng chế độ nội bộ.)\n\n` + offline.answer, mode: "offline", fallback: true });
+  }
+
+  /** Same contract as POST /api/assistant. */
   async function answer(body, api) {
-    if (body.mode === "llm") throw new api.ApiError("Bản web công khai chỉ hỗ trợ chế độ nội bộ.");
+    if (body.mode === "llm") return aiAnswer(body, api);
     const question = String(body.question || "").trim();
     if (!question || question.length > 3000) throw new api.ApiError("Tham số không hợp lệ: question.");
     const [meta, data, fc] = await Promise.all([api.loadMeta(), api.load("assistant.json"), api.forecastAt(body.cutoff || null)]);

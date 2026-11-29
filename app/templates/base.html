@@ -27,7 +27,7 @@
       {% set ns = namespace(group="") %}
       {% for p in pages %}
         {% if p.group != ns.group %}{% set ns.group = p.group %}<div class="nav-group">{{ p.group }}</div>{% endif %}
-        <a href="{{ base }}{{ p.path }}" class="{{ 'active' if p.key == page.key else '' }}" aria-label="{{ p.title }}">{{ icon(p.icon) }}<span class="nav-label">{{ p.title }}</span><span class="key">{{ loop.index }}</span><span class="tip">{{ p.title }}</span></a>
+        <a href="{{ base }}{{ p.path }}" class="{{ 'active' if p.key == page.key else '' }}" aria-label="{{ p.title }}">{{ icon(p.icon) }}<span class="nav-label">{{ p.title }}{% if p.badge %} <span class="beta">{{ p.badge }}</span>{% endif %}</span><span class="key">{{ loop.index }}</span><span class="tip">{{ p.title }}</span></a>
       {% endfor %}
     </nav>
     <div class="sidebar-foot">

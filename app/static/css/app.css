@@ -465,6 +465,12 @@ table.data tbody tr { cursor: pointer; }
 .jr-verdict { display: flex; gap: 8px; margin: 40px 14px 0; }
 @media (max-width: 1100px) { .pipe { flex-wrap: wrap; } .pipe-link { display: none; } .pipe-step { flex: 1 1 30%; } .jr-lanes, .jr-train { grid-template-columns: 1fr; } .jr-arrow { display: none; } .jr-grid { grid-template-columns: 1fr; } }
 
+.beta { display: inline-block; font-family: var(--font); font-size: .6rem; font-weight: 700; letter-spacing: .08em; text-transform: uppercase;
+  padding: 1px 6px; border-radius: 4px; border: 1px solid currentColor; vertical-align: middle; line-height: 1.4; opacity: .85; }
+.beta.big { font-size: .7rem; padding: 2px 8px; vertical-align: 6px; color: var(--warn); }
+.nav a .beta { color: #D9A55B; border-color: #6B5432; margin-left: 4px; }
+.nav a.active .beta { color: var(--warn); border-color: currentColor; }
+
 /* ---------- responsive ---------- */
 @media (max-width: 1360px) {
   :root { --sidebar: 220px; }

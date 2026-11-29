@@ -5,6 +5,12 @@ main = "src/index.js"
 compatibility_date = "2025-01-01"
 workers_dev = true
 
+# Workers AI binding: runs the Beta assistant on Cloudflare's free daily allocation (no API key).
+[ai]
+binding = "AI"
+
 [vars]
+# Tried in order; the first that answers is used.
+AI_MODELS = "@cf/meta/llama-3.3-70b-instruct-fp8-fast,@cf/meta/llama-3.1-8b-instruct-fast"
 WORKFLOW = "update-prices.yml"
 BRANCH = "main"

@@ -3,6 +3,7 @@ document.addEventListener("alpine:init", () => {
     mode: "offline",
     consent: false,
     llmAvailable: false,
+    aiProvider: "OpenAI",
     llmModel: "",
     dataEnd: "",
     settings: { model: "ALL", confidence: 99, capital: 100000000, split: "Test", metric: "MSE", cutoff: "" },
@@ -22,7 +23,9 @@ document.addEventListener("alpine:init", () => {
 
     async init() {
       const meta = await VR.api.get("/api/meta");
-      this.llmAvailable = meta.llm_available;
+      const cfg = window.VNRISK || {};
+      this.llmAvailable = cfg.static ? Boolean(cfg.workerUrl) : meta.llm_available;
+      this.aiProvider = cfg.static ? "Cloudflare Workers AI" : "OpenAI";
       this.llmModel = meta.llm_model;
       this.dataEnd = meta.data_end;
       this.settings.cutoff = meta.data_end;
@@ -60,7 +63,7 @@ document.addEventListener("alpine:init", () => {
     async ask(question) {
       const q = (question || "").trim();
       if (!q || this.busy) return;
-      if (this.mode === "llm" && !this.consent) { VR.toast("Cần đồng ý gửi dữ liệu tới OpenAI trước khi dùng chế độ AI."); return; }
+      if (this.mode === "llm" && !this.consent) { VR.toast("Cần đồng ý gửi câu hỏi tới " + this.aiProvider + " trước khi dùng chế độ AI."); return; }
       const history = this.messages.filter((m) => !m.error).slice(-6).map((m) => ({ role: m.role, content: m.content.slice(0, 5000) }));
       this.messages.push({ role: "user", content: q });
       this.draft = "";

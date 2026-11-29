@@ -24,7 +24,7 @@ PAGES = [
      "purpose": "VaR một phiên, vi phạm và kiểm định backtest ngoài mẫu."},
     {"key": "evaluation", "path": "/evaluation", "title": "Đánh giá mô hình", "icon": "chart-column", "group": "Dự báo & rủi ro",
      "purpose": "Sai số dự báo, backtest VaR và kiểm định Diebold–Mariano."},
-    {"key": "assistant", "path": "/assistant", "title": "Trợ lý AI", "icon": "message-square", "group": "Trợ lý",
+    {"key": "assistant", "path": "/assistant", "title": "Trợ lý AI", "icon": "message-square", "group": "Trợ lý", "badge": "Beta",
      "purpose": "Hỏi đáp tiếng Việt dựa trên dữ liệu và mô hình đã lưu."},
 ]
 BY_KEY = {p["key"]: p for p in PAGES}
