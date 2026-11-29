@@ -1,0 +1,217 @@
+"""Smoke tests for every JSON endpoint and HTML page."""
+import io
+import json
+
+import numpy as np
+import pandas as pd
+import pytest
+from fastapi.testclient import TestClient
+
+from app.config import ROOT
+from app.main import app
+
+MODELS = ["GARCH", "APARCH", "FIAPARCH", "LSTM", "GRU", "GRU-APARCH", "GRU-GARCH", "GRU-FIAPARCH"]
+PAGES = ["/", "/market", "/methodology", "/forecast", "/historical", "/risk", "/evaluation", "/assistant"]
+
+
+@pytest.fixture(scope="module")
+def client():
+    with TestClient(app) as c:
+        yield c
+
+
+def strict_json(response):
+    """Parse with NaN rejected, so any non-finite value fails the test."""
+    return json.loads(response.text, parse_constant=lambda c: pytest.fail(f"non-finite JSON value {c}"))
+
+
+@pytest.mark.parametrize("path", PAGES)
+def test_pages_render(client, path):
+    r = client.get(path)
+    assert r.status_code == 200
+    assert "VN-Risk AI" in r.text
+    assert "Không phải khuyến nghị đầu tư" in r.text
+
+
+def test_unknown_page_and_api(client):
+    assert client.get("/khong-co").status_code == 404
+    r = client.get("/api/khong-co")
+    assert r.status_code == 404 and "error" in r.json()
+
+
+def test_health(client):
+    r = client.get("/api/health")
+    assert r.status_code == 200
+    body = r.json()
+    assert {"ready", "loading", "versions"} <= body.keys()
+    assert body["versions"]["keras"] == "3.13.2"
+
+
+def test_meta(client):
+    body = strict_json(client.get("/api/meta"))
+    assert body["models"] == MODELS
+    assert body["data_end"] == "2025-12-31"
+    assert body["splits"]["test_sessions"] == 390
+    assert body["splits"]["validation_end"] == "2024-06-13"
+    assert isinstance(body["llm_available"], bool)
+    assert all(l["Lambda"] == 1.0 for l in body["lambdas"])
+
+
+def test_overview(client):
+    body = strict_json(client.get("/api/overview"))
+    assert body["best_test_mse"]["model"] == "GRU"
+    assert body["dm_summary"] == {"hybrid_beats_baseline": 3, "hybrid_total": 3, "gru_beats_hybrid": 0, "gru_total": 3}
+    assert body["series"]
+
+
+@pytest.mark.parametrize("rng", ["1y", "3y", "all"])
+def test_market(client, rng):
+    body = strict_json(client.get(f"/api/market?range={rng}"))
+    assert body["rows"][-1]["Date"] == "2025-12-31"
+    if rng == "all":
+        assert len(body["rows"]) == 3992
+
+
+def test_market_bad_range(client):
+    assert client.get("/api/market?range=5y").status_code == 422
+
+
+def test_historical(client):
+    body = strict_json(client.get("/api/historical"))
+    assert len(body["rows"]) == 390
+    assert body["models"] == MODELS
+    saved = pd.read_csv(ROOT / "results/model_scores.csv").query("Set == 'Test'").set_index("Model")
+    for row in body["errors"]:
+        assert np.isclose(row["MSE"], saved.loc[row["Model"], "MSE"], rtol=1e-6)
+    window = strict_json(client.get("/api/historical?models=GRU,GARCH&start=2025-01-01&end=2025-03-31"))
+    assert window["models"] == ["GRU", "GARCH"] and 0 < len(window["rows"]) < 390
+    assert client.get("/api/historical?models=XYZ").status_code == 422
+
+
+def test_evaluation(client):
+    body = strict_json(client.get("/api/evaluation"))
+    assert len(body["scores"]) == 16 and len(body["backtest"]) == 16 and len(body["dm"]) == 6
+    assert "Kupiec_p_Decision" in body["backtest"][0]
+
+
+@pytest.mark.parametrize("model", MODELS)
+@pytest.mark.parametrize("confidence", [95, 99])
+def test_risk_every_model(client, model, confidence):
+    r = client.get(f"/api/risk?model={model}&confidence={confidence}&capital=100000000")
+    assert r.status_code == 200
+    body = strict_json(r)
+    assert len(body["series"]) == 390 and len(body["comparison"]) == 8
+    expected = pd.read_csv(ROOT / "results/var_backtest.csv")
+    alpha = (100 - confidence) / 100
+    saved = expected.loc[(expected.Model == model) & np.isclose(expected.alpha, alpha)].iloc[0]
+    assert body["summary"]["Hits"] == saved.Hits
+    assert np.isclose(body["summary"]["Kupiec_p"], saved.Kupiec_p, rtol=1e-8)
+
+
+def test_risk_nan_pvalues_serialize_as_null(client):
+    """Independence/CC p-values are NaN when hits < 5; they must arrive as null, not break JSON."""
+    body = strict_json(client.get("/api/risk?model=GARCH&confidence=99"))
+    df = pd.read_csv(ROOT / "results/test_predictions.csv")
+    assert body["summary"]["N"] == len(df)
+    # Force the rule on a short window through the service to prove the serializer handles it.
+    from app.api.routes import records
+    from app.services.risk import compare_models, load_predictions
+
+    short = load_predictions(ROOT / "results/test_predictions.csv").head(20)
+    rows = records(compare_models(short, 0.01, 1e-5))
+    assert all(r["Independence_p"] is None for r in rows)
+    json.dumps(rows, allow_nan=False)
+
+
+def test_risk_bad_params(client):
+    assert client.get("/api/risk?model=XYZ").status_code == 422
+    assert client.get("/api/risk?confidence=97").status_code == 422
+
+
+def test_risk_hybrid(client):
+    body = strict_json(client.get("/api/risk/hybrid?hybrid=GRU-FIAPARCH"))
+    assert body["date"] == "2025-12-31" and body["lambda"] == 1.0
+    assert np.isclose(body["baseline"] + body["correction"], body["value"])
+    other = strict_json(client.get("/api/risk/hybrid?hybrid=GRU-GARCH&date=2025-01-02"))
+    assert other["date"] == "2025-01-02"
+    assert client.get("/api/risk/hybrid?date=2020-01-01").status_code == 422
+
+
+def test_risk_export(client):
+    r = client.get("/api/risk/export?model=GRU&confidence=95")
+    assert r.status_code == 200 and r.headers["content-type"].startswith("text/csv")
+    assert r.content.startswith(b"\xef\xbb\xbf")
+    assert len(r.content.decode("utf-8-sig").strip().splitlines()) == 391
+
+
+def test_forecast_default(client):
+    body = strict_json(client.post("/api/forecast"))
+    assert body["cutoff"] == "2025-12-31"
+    assert [r["Model"] for r in body["rows"]] == MODELS
+    # Same numbers as the engine run directly (scripts/verify.py output).
+    from app.api.state import state
+
+    table, mu = state.engine.forecast(state.history)
+    assert np.allclose([r["Sigma"] for r in body["rows"]], table.Sigma.to_numpy(), atol=1e-12)
+    assert np.isclose(body["mu"], mu)
+
+
+def test_forecast_cutoff(client):
+    body = strict_json(client.post("/api/forecast", data={"cutoff": "2025-06-01"}))
+    assert body["cutoff"] == "2025-05-30"  # last session on or before the cutoff
+    assert client.post("/api/forecast", data={"cutoff": "2020-01-01"}).status_code == 422
+    assert client.post("/api/forecast", data={"cutoff": "abc"}).status_code == 422
+
+
+def _upload(client, text, name="new.csv"):
+    return client.post("/api/forecast", files={"file": (name, io.BytesIO(text.encode("utf-8")), "text/csv")})
+
+
+def test_forecast_upload_valid(client):
+    csv = "Date,VN_Index,Open,High,Low,Volume\n2026-01-02,1790.10,1784.49,1795.00,1780.20,610.5M\n"
+    r = _upload(client, csv)
+    assert r.status_code == 200, r.text
+    body = strict_json(r)
+    assert body["uploaded_sessions"] == 1 and body["cutoff"] == "2026-01-02"
+    assert len(body["rows"]) == 8
+
+
+@pytest.mark.parametrize("csv,name", [
+    ("Date,VN_Index\n2026-01-02,1790\n", "missing.csv"),                                            # missing columns
+    ("Date,VN_Index,Open,High,Low,Volume\n2025-12-31,1790,1784,1795,1780,600M\n", "old.csv"),        # overlaps base data
+    ("Date,VN_Index,Open,High,Low,Volume\n2026-01-02,1790,1784,1770,1780,600M\n", "badhl.csv"),      # High < Low
+    ("anything", "notes.txt"),                                                                       # wrong extension
+])
+def test_forecast_upload_invalid(client, csv, name):
+    r = _upload(client, csv, name)
+    assert r.status_code == 422
+    assert r.json()["error"]
+
+
+def test_forecast_var(client):
+    from app.services.prediction import calculate_var
+
+    r = client.post("/api/forecast/var", json={"sigma": 0.0115, "mu": 0.0008, "capital": 5e8, "confidence": 99})
+    body = r.json()
+    q, v = calculate_var(0.0115, 0.0008, 5e8, 0.99)
+    assert np.isclose(body["threshold"], q) and np.isclose(body["var_vnd"], v)
+    assert client.post("/api/forecast/var", json={"sigma": -1, "mu": 0, "capital": 1, "confidence": 99}).status_code == 422
+
+
+def test_assistant_offline(client):
+    body = strict_json(client.post("/api/assistant", json={"question": "Mô hình nào có MSE tốt nhất trên Test?"}))
+    assert body["understood"] and "GRU" in body["answer"]
+    assert body["sources"] == ["results/model_scores.csv"]
+    body = strict_json(client.post("/api/assistant", json={"question": "So sánh backtesting VaR 99% của FIAPARCH và GRU"}))
+    assert body["understood"]
+    refused = client.post("/api/assistant", json={"question": "Nên mua VN-Index hôm nay không?"}).json()
+    assert refused["understood"] is False
+
+
+def test_assistant_llm_requires_key_and_consent(client, monkeypatch):
+    from app import config
+
+    monkeypatch.setattr(config, "OPENAI_API_KEY", "")
+    assert client.post("/api/assistant", json={"question": "x", "mode": "llm", "consent": True}).status_code == 422
+    monkeypatch.setattr(config, "OPENAI_API_KEY", "dummy")
+    assert client.post("/api/assistant", json={"question": "x", "mode": "llm", "consent": False}).status_code == 422

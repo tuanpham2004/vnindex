@@ -1,0 +1,400 @@
+"""JSON endpoints under /api. Business logic lives in app.services; this layer only adapts I/O."""
+import io
+import json
+import math
+import platform
+from functools import lru_cache
+from importlib import metadata
+
+import numpy as np
+import pandas as pd
+from fastapi import APIRouter, File, Form, Query, UploadFile
+from fastapi.concurrency import run_in_threadpool
+from fastapi.responses import Response
+
+from app import config
+from app.api.schemas import (AssistantRequest, AssistantResponse, ForecastVarRequest, ForecastVarResponse,
+                             HealthResponse, HybridName, ModelName)
+from app.api.state import state
+from app.services import data
+from app.services.risk import MODELS, P_COLS, compare_models, historical_var, load_predictions, test_decision
+
+router = APIRouter(prefix="/api")
+
+FAMILIES = {
+    "GARCH": "econometric", "APARCH": "econometric", "FIAPARCH": "econometric",
+    "LSTM": "deep", "GRU": "deep",
+    "GRU-GARCH": "hybrid", "GRU-APARCH": "hybrid", "GRU-FIAPARCH": "hybrid",
+}
+TESTS = [
+    ("Binomial", "Binomial_p", "Tỷ lệ vi phạm bằng alpha"),
+    ("Kupiec", "Kupiec_p", "Tỷ lệ vi phạm bằng alpha"),
+    ("Christoffersen Independence", "Independence_p", "Các vi phạm độc lập theo thời gian"),
+    ("Conditional Coverage", "Conditional_Coverage_p", "Đúng tỷ lệ và độc lập"),
+]
+OFFLINE_FALLBACK = ("Chế độ nội bộ chưa hiểu hoặc không hỗ trợ câu hỏi này. Hãy chọn câu gợi ý, nhập vốn và mô hình "
+                    "ở phần thiết lập, hoặc dùng chế độ AI. Hệ thống không dự báo chiều giá hay mặc định dự báo thị trường hôm nay.")
+
+
+class ApiError(Exception):
+    """Error with a Vietnamese message and HTTP status, rendered as {"error": message}."""
+
+    def __init__(self, message, status=422):
+        super().__init__(message)
+        self.message = message
+        self.status = status
+
+
+# ---------- helpers ----------
+
+def records(df):
+    """DataFrame -> list of dicts; dates as YYYY-MM-DD, NaN/inf as null."""
+    df = df.copy()
+    for col in df.columns:
+        if pd.api.types.is_datetime64_any_dtype(df[col]):
+            df[col] = df[col].dt.strftime("%Y-%m-%d")
+    df = df.replace([np.inf, -np.inf], np.nan)
+    return json.loads(df.to_json(orient="records", double_precision=15))
+
+
+def clean(obj):
+    """Recursively replace non-finite floats with None so JSON encoding never fails."""
+    if isinstance(obj, float):
+        return obj if math.isfinite(obj) else None
+    if isinstance(obj, dict):
+        return {k: clean(v) for k, v in obj.items()}
+    if isinstance(obj, (list, tuple)):
+        return [clean(v) for v in obj]
+    return obj
+
+
+@lru_cache(maxsize=1)
+def model_config():
+    return json.loads((config.MODEL_DIR / "model_config.json").read_text(encoding="utf-8"))
+
+
+@lru_cache(maxsize=1)
+def test_frame():
+    return load_predictions(config.PREDICTIONS_CSV)
+
+
+@lru_cache(maxsize=1)
+def market_frame():
+    return data.market()
+
+
+def min_sigma():
+    return float(model_config()["min_sigma"])
+
+
+def parse_day(value, label="Ngày"):
+    try:
+        day = pd.Timestamp(value)
+    except (ValueError, TypeError):
+        raise ApiError(f"{label} không hợp lệ: {value}")
+    if pd.isna(day):
+        raise ApiError(f"{label} không hợp lệ: {value}")
+    return day.normalize()
+
+
+def apply_cutoff(history, cutoff):
+    """Keep sessions known up to `cutoff` (inclusive). Cutoff cannot precede the end of Validation."""
+    if not cutoff:
+        return history
+    day = parse_day(cutoff, "Ngày cutoff")
+    earliest = pd.Timestamp(model_config()["validation_end"])
+    if day < earliest:
+        raise ApiError(f"Ngày cutoff phải từ {earliest:%d/%m/%Y} (hết Validation) trở về sau.")
+    trimmed = history.loc[:day]
+    if trimmed.empty:
+        raise ApiError("Không có dữ liệu trước ngày cutoff.")
+    return trimmed
+
+
+class NamedBytes(io.BytesIO):
+    """BytesIO with a `.name`, the interface `read_upload` expects."""
+
+    def __init__(self, payload, name):
+        super().__init__(payload)
+        self.name = name
+
+
+# ---------- endpoints ----------
+
+@router.get("/health", response_model=HealthResponse)
+def health():
+    versions = {"python": platform.python_version()}
+    for pkg in ("fastapi", "keras", "torch", "scikit-learn", "numpy", "pandas"):
+        try:
+            versions[pkg] = metadata.version(pkg)
+        except metadata.PackageNotFoundError:
+            versions[pkg] = "n/a"
+    return HealthResponse(ready=state.ready, loading=state.loading, error=state.error, versions=versions)
+
+
+@router.get("/meta")
+def meta():
+    cfg = model_config()
+    market = market_frame()
+    test = test_frame()
+    last = market.iloc[-1]
+    lambdas = data.lambdas()
+    return {
+        "data_start": f"{market.Date.iloc[0]:%Y-%m-%d}",
+        "data_end": f"{market.Date.iloc[-1]:%Y-%m-%d}",
+        "sessions": int(len(market)),
+        "splits": {
+            "train_end": cfg["train_end"],
+            "validation_end": cfg["validation_end"],
+            "test_start": f"{test.Date.min():%Y-%m-%d}",
+            "test_end": cfg["test_end"],
+            "test_sessions": int(len(test)),
+        },
+        "models": cfg["models"],
+        "families": FAMILIES,
+        "lookback": cfg["lookback"],
+        "features": cfg["features"],
+        "min_sigma": cfg["min_sigma"],
+        "lambdas": records(lambdas[["Hybrid", "Lambda"]]),
+        "last_close": float(last.VN_Index),
+        "last_sigma_target": float(last.sigma_target),
+        "llm_available": bool(config.OPENAI_API_KEY),
+        "llm_model": config.OPENAI_MODEL,
+    }
+
+
+@router.get("/overview")
+def overview():
+    market = market_frame()
+    scores = data.scores()
+    bt = data.backtest()
+    dm = data.dm()
+    test_scores = scores.loc[scores.Set.eq("Test")].sort_values("MSE")
+    best = test_scores.iloc[0]
+    b99 = bt.loc[np.isclose(bt.alpha, .01)].copy()
+    b99["Gap"] = (b99.Hit_Rate - b99.alpha).abs()
+    close99 = b99.sort_values("Gap").iloc[0]
+    hybrid_rows = dm.loc[dm.Group.eq("Hybrid > Baseline")] if "Group" in dm else dm.iloc[0:0]
+    gru_rows = dm.loc[dm.Group.eq("GRU > Hybrid")] if "Group" in dm else dm.iloc[0:0]
+    one_year = market.loc[market.Date > market.Date.iloc[-1] - pd.DateOffset(years=1), ["Date", "VN_Index"]]
+    return {
+        "best_test_mse": {"model": best.Model, "mse": float(best.MSE), "mae": float(best.MAE)},
+        "var99_closest": {"model": close99.Model, "hits": int(close99.Hits), "n": int(close99.N),
+                          "expected": float(close99.Expected_Hits), "hit_rate": float(close99.Hit_Rate)},
+        "dm_summary": {
+            "hybrid_beats_baseline": int(hybrid_rows.Significant.sum()) if len(hybrid_rows) else 0,
+            "hybrid_total": int(len(hybrid_rows)),
+            "gru_beats_hybrid": int(gru_rows.Significant.sum()) if len(gru_rows) else 0,
+            "gru_total": int(len(gru_rows)),
+        },
+        "test_ranking": records(test_scores[["Model", "MSE", "MAE"]]),
+        "series": records(one_year),
+    }
+
+
+@router.get("/market")
+def market(range: str = Query("1y", pattern="^(1y|3y|all)$")):
+    df = market_frame()
+    if range != "all":
+        years = 1 if range == "1y" else 3
+        df = df.loc[df.Date > df.Date.iloc[-1] - pd.DateOffset(years=years)]
+    cols = ["Date", "VN_Index", "Open", "High", "Low", "Volume", "r", "sigma_target"]
+    return {"range": range, "period": data.period(df), "rows": records(df[cols])}
+
+
+@router.get("/historical")
+def historical(models: str = "", start: str = "", end: str = ""):
+    df = data.predictions()
+    chosen = [m for m in models.split(",") if m] if models else list(MODELS)
+    unknown = [m for m in chosen if m not in MODELS]
+    if unknown:
+        raise ApiError(f"Mô hình không hợp lệ: {', '.join(unknown)}")
+    lo = parse_day(start, "Ngày bắt đầu") if start else df.Date.min()
+    hi = parse_day(end, "Ngày kết thúc") if end else df.Date.max()
+    if lo > hi:
+        raise ApiError("Ngày bắt đầu phải trước ngày kết thúc.")
+    view = df.loc[df.Date.between(lo, hi)]
+    if view.empty:
+        raise ApiError("Không có phiên Test trong khoảng ngày đã chọn.")
+    errors = []
+    for m in chosen:
+        e = view[m] - view.Sigma_Target
+        errors.append({"Model": m, "MSE": float((e**2).mean()), "MAE": float(e.abs().mean()), "N": int(len(view))})
+    errors.sort(key=lambda r: r["MSE"])
+    return {
+        "start": f"{view.Date.min():%Y-%m-%d}", "end": f"{view.Date.max():%Y-%m-%d}",
+        "test_start": f"{df.Date.min():%Y-%m-%d}", "test_end": f"{df.Date.max():%Y-%m-%d}",
+        "models": chosen,
+        "rows": records(view[["Date", "Sigma_Target", *chosen]]),
+        "errors": errors,
+    }
+
+
+@router.get("/evaluation")
+def evaluation():
+    scores = data.scores()
+    bt = data.backtest().copy()
+    for p in P_COLS:
+        bt[p + "_Decision"] = bt[p].map(test_decision)
+    dm = data.dm()
+    return {
+        "scores": records(scores),
+        "backtest": records(bt),
+        "dm": records(dm),
+        "dm_has_metric": "Metric" in dm.columns,
+    }
+
+
+@router.get("/risk")
+def risk(model: ModelName = "GRU-FIAPARCH", confidence: int = Query(99, ge=95, le=99), capital: float = Query(100_000_000, ge=0, le=1e15)):
+    if confidence not in (95, 99):
+        raise ApiError("Độ tin cậy chỉ nhận 95 hoặc 99.")
+    df = test_frame()
+    alpha = (100 - confidence) / 100
+    series = historical_var(df, model, alpha, min_sigma(), capital)
+    comparison = compare_models(df, alpha, min_sigma())
+    summary = comparison.set_index("Model").loc[model]
+    decisions = [{"test": name, "h0": h0, "p": clean(float(summary[col])), "decision": test_decision(summary[col])}
+                 for name, col, h0 in TESTS]
+    return {
+        "model": model, "confidence": confidence, "alpha": alpha, "capital": capital,
+        "period": [f"{df.Date.min():%Y-%m-%d}", f"{df.Date.max():%Y-%m-%d}"],
+        "summary": clean({k: (float(v) if isinstance(v, (int, float, np.number)) else v) for k, v in summary.items()}),
+        "kupiec_decision": test_decision(summary["Kupiec_p"]),
+        "decisions": decisions,
+        "comparison": records(comparison),
+        "series": records(series),
+    }
+
+
+@router.get("/risk/hybrid")
+def risk_hybrid(hybrid: HybridName = "GRU-FIAPARCH", date: str = ""):
+    df = test_frame()
+    base = hybrid[4:]
+    lam = float(data.lambdas().set_index("Hybrid").loc[hybrid, "Lambda"])
+    if date:
+        day = parse_day(date)
+        match = df.loc[df.Date.eq(day)]
+        if match.empty:
+            raise ApiError("Ngày đã chọn không thuộc tập Test.")
+        row = match.iloc[0]
+    else:
+        row = df.iloc[-1]
+    baseline, value = float(row[base]), float(row[hybrid])
+    return {
+        "hybrid": hybrid, "baseline_model": base, "date": f"{row.Date:%Y-%m-%d}",
+        "baseline": baseline, "lambda": lam, "correction": value - baseline, "value": value,
+        "sigma_target": float(row.Sigma_Target),
+        "dates": [f"{d:%Y-%m-%d}" for d in df.Date],
+        "series": records(df[["Date", "Sigma_Target", base, hybrid]]),
+    }
+
+
+@router.get("/risk/export")
+def risk_export(model: ModelName = "GRU-FIAPARCH", confidence: int = Query(99, ge=95, le=99), capital: float = Query(100_000_000, ge=0, le=1e15)):
+    if confidence not in (95, 99):
+        raise ApiError("Độ tin cậy chỉ nhận 95 hoặc 99.")
+    series = historical_var(test_frame(), model, (100 - confidence) / 100, min_sigma(), capital)
+    payload = series.to_csv(index=False).encode("utf-8-sig")
+    return Response(payload, media_type="text/csv",
+                    headers={"Content-Disposition": f'attachment; filename="var_{model}_{confidence}.csv"'})
+
+
+@router.post("/forecast")
+async def forecast(file: UploadFile | None = File(None), cutoff: str | None = Form(None)):
+    payload, filename = None, None
+    if file is not None and file.filename:
+        filename = file.filename
+        if not filename.lower().endswith((".csv", ".xlsx")):
+            raise ApiError("Chỉ nhận file .csv hoặc .xlsx (sheet Index).")
+        payload = await file.read(config.MAX_UPLOAD_BYTES + 1)
+        if len(payload) > config.MAX_UPLOAD_BYTES:
+            raise ApiError("File vượt quá 5 MB.")
+        if not payload:
+            raise ApiError("File rỗng.")
+
+    def work():
+        from app.services.prediction import append_new, read_upload
+
+        history = state.history
+        base_end = history.index[-1]
+        added = 0
+        if payload is not None:
+            try:
+                new = read_upload(NamedBytes(payload, filename))
+            except ValueError:
+                raise  # Vietnamese validation message from normalize_market
+            except Exception as exc:
+                raise ApiError(f"Không đọc được file ({type(exc).__name__}). Kiểm tra định dạng CSV/Excel và sheet Index.")
+            history = append_new(history, new)
+            added = int(len(new))
+        available_end = history.index[-1]
+        history = apply_cutoff(history, cutoff)
+        table, mu, effective = state.forecast(history)
+        table = table.copy()
+        table["Family"] = table.Model.map(FAMILIES)
+        return {
+            "rows": records(table),
+            "mu": float(mu),
+            "cutoff": effective,
+            "requested_cutoff": cutoff or None,
+            "base_end": f"{base_end:%Y-%m-%d}",
+            "available_end": f"{available_end:%Y-%m-%d}",
+            "uploaded_sessions": added,
+            "sessions_used": int(len(history)),
+        }
+
+    return await run_in_threadpool(work)
+
+
+@router.post("/forecast/var", response_model=ForecastVarResponse)
+def forecast_var(body: ForecastVarRequest):
+    from app.services.prediction import calculate_var
+
+    threshold, money = calculate_var(body.sigma, body.mu, body.capital, body.confidence / 100)
+    return ForecastVarResponse(threshold=float(threshold), var_vnd=float(money), confidence=body.confidence)
+
+
+def split_source(text):
+    """format_answer appends '_Nguồn: ..._' as its last paragraph; return (body, [source])."""
+    marker = "\n\n_Nguồn: "
+    if marker in text and text.endswith("_"):
+        body, src = text.rsplit(marker, 1)
+        return body, [src[:-1]]
+    return text, []
+
+
+@router.post("/assistant", response_model=AssistantResponse)
+async def assistant(body: AssistantRequest):
+    if body.mode == "llm":
+        if not config.OPENAI_API_KEY:
+            raise ApiError("Chế độ AI chưa được bật: máy chủ không có OPENAI_API_KEY trong file .env.")
+        if not body.consent:
+            raise ApiError("Cần đồng ý gửi câu hỏi và kết quả công cụ tới OpenAI trước khi dùng chế độ AI.")
+
+    def work():
+        from app.services.assistant import ResearchTools, format_answer, route
+
+        history = apply_cutoff(state.history, body.cutoff)
+        effective = f"{history.index[-1]:%Y-%m-%d}"
+        research = ResearchTools(config.ROOT, lambda: state.forecast(history))
+        defaults = dict(model=body.model, confidence=body.confidence, capital=body.capital,
+                        split=body.split, metric=body.metric, cutoff=effective)
+        if body.mode == "llm":
+            from app.services.assistant_llm import ask_llm
+
+            turns = [t.model_dump() for t in body.chat_history]
+            try:
+                answer, evidence = ask_llm(config.OPENAI_API_KEY, config.OPENAI_MODEL, body.question, research, defaults, turns)
+            except Exception as exc:  # never echo upstream text: it may contain credentials
+                raise ApiError(f"Không thể xử lý ({type(exc).__name__}). Kiểm tra kết nối, quota hoặc tên mô hình API.", 502)
+            sources = list(dict.fromkeys(e.get("source", "") for e in evidence if isinstance(e, dict) and e.get("source")))
+            return dict(answer=answer, sources=sources, evidence=clean(evidence), mode="llm", cutoff=effective, understood=True)
+        args = route(body.question, body.model, body.confidence, body.capital, body.split, body.metric)
+        if args is None:
+            return dict(answer=OFFLINE_FALLBACK, sources=[], evidence=[], mode="offline", cutoff=effective, understood=False)
+        result = research.run(**args)
+        text, sources = split_source(format_answer(result))
+        return dict(answer=text, sources=sources, evidence=clean([result]), mode="offline", cutoff=effective, understood=True)
+
+    return await run_in_threadpool(work)

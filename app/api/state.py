@@ -1,0 +1,84 @@
+"""Shared runtime state: the inference engine (loaded once, in the background) and a forecast cache."""
+import hashlib
+import threading
+from collections import OrderedDict
+
+import pandas as pd
+
+from app.config import MARKET_CSV, MODEL_DIR
+
+
+class EngineState:
+    """Loads `PredictionEngine` once in a background thread so the web server starts immediately."""
+
+    def __init__(self):
+        self._ready = threading.Event()
+        self._engine = None
+        self._history = None
+        self.error = None
+        self._predict_lock = threading.Lock()
+        self._cache = OrderedDict()
+        self._cache_lock = threading.Lock()
+        self._thread = None
+
+    def start(self):
+        if self._thread is None:
+            self._thread = threading.Thread(target=self._load, name="engine-loader", daemon=True)
+            self._thread.start()
+
+    def _load(self):
+        try:
+            from app.services.prediction import PredictionEngine, normalize_market
+
+            self._history = normalize_market(pd.read_csv(MARKET_CSV))
+            self._engine = PredictionEngine(MODEL_DIR)
+        except Exception as exc:  # surfaced through /api/health
+            self.error = f"{type(exc).__name__}: {exc}"
+        finally:
+            self._ready.set()
+
+    @property
+    def ready(self):
+        return self._ready.is_set() and self.error is None
+
+    @property
+    def loading(self):
+        return not self._ready.is_set()
+
+    def wait(self, timeout=180):
+        self.start()
+        if not self._ready.wait(timeout):
+            raise RuntimeError("Mô hình đang được tải, vui lòng thử lại sau ít giây.")
+        if self.error:
+            raise RuntimeError("Không tải được mô hình. Kiểm tra thư mục models/ và môi trường Python.")
+
+    @property
+    def engine(self):
+        self.wait()
+        return self._engine
+
+    @property
+    def history(self):
+        self.wait()
+        return self._history
+
+    def forecast(self, history):
+        """Run (or reuse) the T+1 forecast for `history`; returns (table, mu, cutoff_str)."""
+        digest = hashlib.sha256(pd.util.hash_pandas_object(history, index=True).values.tobytes()).hexdigest()
+        key = (digest, str(history.index[-1].date()))
+        with self._cache_lock:
+            if key in self._cache:
+                self._cache.move_to_end(key)
+                return self._cache[key]
+        engine = self.engine
+        with self._predict_lock:
+            table, mu = engine.forecast(history)
+        result = (table, mu, str(history.index[-1].date()))
+        with self._cache_lock:
+            self._cache[key] = result
+            while len(self._cache) > 32:
+                self._cache.popitem(last=False)
+        return result
+
+
+state = EngineState()
