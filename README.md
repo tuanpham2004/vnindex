@@ -103,6 +103,29 @@ API documentation is available at `/api/docs` while the server is running.
 
 `verify.py` replays the whole Test period through the inference engine. It must match `results/test_predictions.csv` for all 8 models within `1e-7`, and it recomputes the VaR backtests against `results/var_backtest.csv`. Flags `--models --risk --assistant --data` run single checks.
 
+## Deployment (GitHub Actions)
+
+| Workflow | Trigger | What it does |
+|---|---|---|
+| `CI` (`.github/workflows/ci.yml`) | push / pull request | Installs CPU torch and the requirements, runs `scripts/verify.py` (1e-7 gate) and `pytest` |
+| `Deploy` (`.github/workflows/deploy.yml`) | after `CI` succeeds on `main`, or manually | Builds the Docker image and publishes `ghcr.io/<owner>/<repo>:latest`; then deploys to a Hugging Face Space if configured |
+
+To enable the live demo on Hugging Face Spaces (free CPU tier, 16 GB RAM):
+
+1. Create a Hugging Face account and an access token with **write** permission.
+2. In the GitHub repository, open **Settings → Secrets and variables → Actions**:
+   - add the secret `HF_TOKEN` = the token;
+   - add the variable `HF_SPACE` = `<hf-username>/vnindex` (the Space is created automatically).
+3. Re-run the `Deploy` workflow. The app will be available at `https://huggingface.co/spaces/<hf-username>/vnindex`.
+
+Without these settings, only the Docker image is published. To run the image yourself:
+
+```powershell
+docker run -p 7860:7860 ghcr.io/<owner>/<repo>:latest
+```
+
+Then open `http://localhost:7860`. The optional `OPENAI_API_KEY` can be passed with `-e OPENAI_API_KEY=...` (or as a Space secret); it is never baked into the image.
+
 ## Limitations & disclaimer
 
 - `sigma_target` is a range-based proxy, not directly observed volatility.
