@@ -15,6 +15,8 @@ class EngineState:
         self._ready = threading.Event()
         self._engine = None
         self._history = None
+        self._base = None
+        self.updates_error = None
         self.error = None
         self._predict_lock = threading.Lock()
         self._cache = OrderedDict()
@@ -30,7 +32,8 @@ class EngineState:
         try:
             from app.services.prediction import PredictionEngine, normalize_market
 
-            self._history = normalize_market(pd.read_csv(MARKET_CSV))
+            self._base = normalize_market(pd.read_csv(MARKET_CSV))
+            self._history = self._merge_updates()
             self._engine = PredictionEngine(MODEL_DIR)
         except Exception as exc:  # surfaced through /api/health
             self.error = f"{type(exc).__name__}: {exc}"
@@ -60,6 +63,31 @@ class EngineState:
     @property
     def history(self):
         self.wait()
+        return self._history
+
+    def _merge_updates(self):
+        """Base history plus data/updates (ignored, with a reason, if the file is invalid)."""
+        from app.services.market_updates import merge_history, read_updates
+
+        try:
+            merged = merge_history(self._base, read_updates())
+            self.updates_error = None
+            return merged
+        except Exception as exc:
+            self.updates_error = f"Bỏ qua file cập nhật: {exc}"
+            return self._base
+
+    @property
+    def base_history(self):
+        self.wait()
+        return self._base
+
+    def reload_updates(self):
+        """Re-read data/updates after it changed; clears cached forecasts."""
+        self.wait()
+        self._history = self._merge_updates()
+        with self._cache_lock:
+            self._cache.clear()
         return self._history
 
     def forecast(self, history):

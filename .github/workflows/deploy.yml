@@ -43,6 +43,7 @@ jobs:
     env:
       HF_TOKEN: ${{ secrets.HF_TOKEN }}
       HF_SPACE: ${{ vars.HF_SPACE }}
+      DISPATCH_TOKEN: ${{ secrets.DISPATCH_TOKEN }}
     steps:
       - name: Check configuration
         id: cfg
@@ -81,6 +82,10 @@ jobs:
           api = HfApi(token=os.environ["HF_TOKEN"])
           space = os.environ["HF_SPACE"]
           api.create_repo(space, repo_type="space", space_sdk="docker", exist_ok=True)
+          # Settings for the "Cập nhật giá" button (token stays server-side in the Space).
+          api.add_space_variable(space, "GITHUB_REPO", os.environ["GITHUB_REPOSITORY"])
+          if os.environ.get("DISPATCH_TOKEN"):
+              api.add_space_secret(space, "GITHUB_DISPATCH_TOKEN", os.environ["DISPATCH_TOKEN"])
           api.upload_folder(folder_path="/tmp/space", repo_id=space, repo_type="space",
                             commit_message=f"Deploy {os.environ['GITHUB_SHA'][:7]}",
                             delete_patterns=["app/**", "data/**", "models/**", "results/**"])

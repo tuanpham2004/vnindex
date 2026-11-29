@@ -8,7 +8,26 @@
   </div>
 
   <div class="card">
-    <div class="card-head"><div><h2>Dữ liệu đầu vào</h2><p>Mặc định dùng dữ liệu gốc. Có thể bổ sung các phiên mới sau {{ site.data_end }}.</p></div></div>
+    <div class="card-head">
+      <div><h2>Giá mới nhất</h2>
+        <p x-text="data ? 'Dữ liệu nghiên cứu đến ' + VR.fmt.date(data.base_end) + (data.update_sessions ? ' · đã bổ sung ' + data.update_sessions + ' phiên, đến ' + VR.fmt.date(data.history_end) : ' · chưa có phiên bổ sung') : 'Đang đọc trạng thái…'"></p>
+      </div>
+      <div style="display:flex;gap:10px;flex-wrap:wrap">
+        <button type="button" class="btn" @click="sync()" :disabled="updating" title="Tải dữ liệu mà GitHub Actions đã cập nhật">{{ icon("download") }}Đồng bộ</button>
+        <button type="button" class="btn primary" @click="refresh()" :disabled="updating || (data && !data.dispatch_available)"
+                :title="data && !data.dispatch_available ? 'Máy chủ chưa cấu hình GITHUB_DISPATCH_TOKEN' : 'Chạy workflow cập nhật giá trên GitHub Actions'">
+          <span x-show="!updating" style="display:inline-flex;gap:8px;align-items:center">{{ icon("history") }}Cập nhật giá mới nhất</span>
+          <span x-show="updating" x-cloak style="display:inline-flex;gap:8px;align-items:center">{{ icon("loader-circle", "icon spin") }}Đang cập nhật…</span>
+        </button>
+      </div>
+    </div>
+    <div class="callout" x-show="stage" x-cloak :class="stageKind">{{ icon("info") }}<span><span x-text="stage"></span> <a x-show="runUrl" :href="runUrl" target="_blank" rel="noopener">Xem trên GitHub</a></span></div>
+    <div class="callout risk" x-show="data && data.updates_error" x-cloak style="margin-top:10px">{{ icon("triangle-alert") }}<span x-text="data ? data.updates_error : ''"></span></div>
+    {{ note("Giá mới lấy từ nguồn công khai của VNDirect qua GitHub Actions, quy đổi theo quy ước của dữ liệu gốc (Open = đóng cửa phiên trước) và kiểm tra bằng chính quy trình của luận văn. Chỉ bổ sung phiên mới; dữ liệu gốc và mô hình không thay đổi, không huấn luyện lại.") }}
+  </div>
+
+  <div class="card">
+    <div class="card-head"><div><h2>Dữ liệu đầu vào</h2><p x-text="'Mặc định dùng toàn bộ dữ liệu hiện có' + (data ? ' (đến ' + VR.fmt.date(data.history_end) + ')' : '') + '. Có thể bổ sung thủ công các phiên sau ngày đó.'"></p></div></div>
     <div class="grid" style="grid-template-columns:minmax(0,1.6fr) minmax(0,1fr) auto;align-items:end;gap:18px">
       <label class="dropzone" :class="{ over: dragging }" @dragover.prevent="dragging = true" @dragleave.prevent="dragging = false" @drop.prevent="onDrop($event)">
         <input type="file" accept=".csv,.xlsx" x-ref="file" @change="onFile($event.target.files[0])" hidden>

@@ -84,7 +84,7 @@ app/
   web/pages.py       HTML routes
   templates/         Jinja2 pages (base + 8 pages)
   static/            CSS, JS, vendored libraries, fonts and icons
-data/                market_data.csv (read-only)
+data/                market_data.csv (read-only); updates/ new sessions appended by the updater
 models/              saved models, scaler and parameters (read-only, never retrained)
 results/             saved thesis results (read-only)
 scripts/verify.py    numerical regression and data checks
@@ -107,6 +107,7 @@ API documentation is available at `/api/docs` while the server is running.
 
 | Workflow | Trigger | What it does |
 |---|---|---|
+| `Update prices` (`.github/workflows/update-prices.yml`) | weekdays 16:45 VN, web button, manual | Fetches and validates new sessions, commits `data/updates/`, triggers `Deploy` |
 | `CI` (`.github/workflows/ci.yml`) | push / pull request | Installs CPU torch and the requirements, runs `scripts/verify.py` (1e-7 gate) and `pytest` |
 | `Deploy` (`.github/workflows/deploy.yml`) | after `CI` succeeds on `main`, or manually | Builds the Docker image and publishes `ghcr.io/<owner>/<repo>:latest`; then deploys to a Hugging Face Space if configured |
 
@@ -118,7 +119,35 @@ To enable the live demo on Hugging Face Spaces (free CPU tier, 16 GB RAM):
    - add the variable `HF_SPACE` = `<hf-username>/vnindex` (the Space is created automatically).
 3. Re-run the `Deploy` workflow. The app will be available at `https://huggingface.co/spaces/<hf-username>/vnindex`.
 
-Without these settings, only the Docker image is published. To run the image yourself:
+Without these settings, only the Docker image is published.
+
+### Latest prices (GitHub Actions as the update engine)
+
+`Update prices` (`.github/workflows/update-prices.yml`) appends new sessions to `data/updates/vnindex_updates.csv`. It runs in three ways: on weekdays at 16:45 Vietnam time, from the **Cập nhật giá mới nhất** button on the *Dự báo T+1* page, or by hand from the Actions tab.
+
+1. Fetch daily VNINDEX bars from VNDirect's public chart endpoint. No key is needed; the endpoint is unofficial.
+2. Check that the overlapping closes match the data already stored. Stop if they don't.
+3. Convert the bars to the base-data convention:
+   - Open = previous close;
+   - High/Low widened to include the previous close;
+   - Volume rounded to 10,000.
+
+   On the 2025 overlap this reproduces Close and Open exactly, and High/Low on 95–99 % of days. Replacing the last 150 base sessions with converted VNDirect bars moves the T+1 sigma of every model by less than 0.04 % (relative).
+4. Validate with the thesis' own `normalize_market` / `append_new`, run a forecast sanity check, commit the file and redeploy.
+
+`data/market_data.csv`, the models and `results/` are never modified, and nothing is retrained. The web app merges the updates at startup. The button triggers the workflow, follows its progress, and pulls the result via **Đồng bộ**, so new data is used before the redeploy finishes.
+
+To enable the button on the deployed site, the repository owner creates a fine-grained personal access token:
+- repository access: this repository only;
+- permission: **Actions: Read and write**.
+
+Add it as the GitHub secret `DISPATCH_TOKEN`. The `Deploy` workflow copies it into the Space as `GITHUB_DISPATCH_TOKEN`. For local use, put it in `.env`. Without a token, **Đồng bộ** still pulls what the scheduled workflow has committed.
+
+To run the updater locally:
+
+```powershell
+.\.venv\Scripts\python.exe scripts\update_prices.py
+``` To run the image yourself:
 
 ```powershell
 docker run -p 7860:7860 ghcr.io/<owner>/<repo>:latest

@@ -16,7 +16,64 @@ document.addEventListener("alpine:init", () => {
     get lowest() { return this.ordered.reduce((a, b) => (b.Sigma < a.Sigma ? b : a), this.ordered[0] || {}); },
     get highest() { return this.ordered.reduce((a, b) => (b.Sigma > a.Sigma ? b : a), this.ordered[0] || {}); },
 
-    init() { this.run(); },
+    data: null,
+    updating: false,
+    stage: "",
+    stageKind: "",
+    runUrl: "",
+
+    init() { this.loadStatus(); this.run(); },
+
+    async loadStatus() {
+      try { this.data = await VR.api.get("/api/data/status", { silent: true }); } catch (e) { /* engine still loading */ }
+    },
+
+    setStage(text, kind, url) { this.stage = text; this.stageKind = kind || ""; this.runUrl = url || ""; },
+
+    async afterNewData(res) {
+      this.data = res;
+      if (res.changed) {
+        this.file = null; this.cutoff = ""; this.maxCutoff = "";
+        await this.run();
+      }
+    },
+
+    async sync() {
+      this.updating = true;
+      try {
+        const res = await VR.api.post("/api/data/sync", {});
+        this.setStage(res.message, res.changed ? "ok" : "");
+        await this.afterNewData(res);
+      } catch (e) { this.setStage(e.message, "risk"); }
+      finally { this.updating = false; }
+    },
+
+    async refresh() {
+      this.updating = true;
+      this.setStage("Đang gửi yêu cầu tới GitHub Actions…");
+      try {
+        const start = await VR.api.post("/api/data/refresh", {}, { silent: true });
+        const deadline = Date.now() + 20 * 60 * 1000;
+        let run = null;
+        while (Date.now() < deadline) {
+          await new Promise((r) => setTimeout(r, 5000));
+          try { run = await VR.api.get("/api/data/refresh/status?since=" + encodeURIComponent(start.since), { silent: true }); }
+          catch (e) { continue; }
+          if (!run.found || run.status === "queued") this.setStage("Workflow đang chờ máy chạy trên GitHub…", "", start.actions_url);
+          else if (run.status !== "completed") this.setStage("GitHub Actions đang lấy và kiểm tra giá mới (thường 2–4 phút)…", "", run.url);
+          else break;
+        }
+        if (!run || run.status !== "completed") { this.setStage("Workflow chạy lâu hơn dự kiến. Bấm “Đồng bộ” sau khi nó hoàn tất.", "", start.actions_url); return; }
+        if (run.conclusion !== "success") { this.setStage("Workflow cập nhật thất bại; dữ liệu hiện tại được giữ nguyên.", "risk", run.url); return; }
+        const res = await VR.api.post("/api/data/sync", {});
+        this.setStage(res.message + " Bản deploy cũng đang được làm mới.", "ok", run.url);
+        await this.afterNewData(res);
+      } catch (e) {
+        this.setStage(e.message, "risk");
+      } finally {
+        this.updating = false;
+      }
+    },
 
     onDrop(e) { this.dragging = false; if (e.dataTransfer.files.length) this.onFile(e.dataTransfer.files[0]); },
     onFile(f) {

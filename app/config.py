@@ -23,3 +23,10 @@ HOST = os.getenv("HOST", "127.0.0.1")
 PORT = int(os.getenv("PORT", "8000"))
 
 MAX_UPLOAD_BYTES = 5 * 1024 * 1024
+
+# Price updates through GitHub Actions (workflow .github/workflows/update-prices.yml).
+GITHUB_REPO = os.getenv("GITHUB_REPO", "tuanpham2004/vnindex").strip()
+GITHUB_BRANCH = os.getenv("GITHUB_BRANCH", "main").strip() or "main"
+UPDATE_WORKFLOW = os.getenv("UPDATE_WORKFLOW", "update-prices.yml").strip() or "update-prices.yml"
+# Fine-grained token with "Actions: read and write" on GITHUB_REPO only. Server-side; never sent to the browser.
+GITHUB_DISPATCH_TOKEN = os.getenv("GITHUB_DISPATCH_TOKEN", "").strip()

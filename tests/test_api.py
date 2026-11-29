@@ -145,8 +145,10 @@ def test_risk_export(client):
 
 
 def test_forecast_default(client):
+    from app.api.state import state
+
     body = strict_json(client.post("/api/forecast"))
-    assert body["cutoff"] == "2025-12-31"
+    assert body["cutoff"] == f"{state.history.index[-1]:%Y-%m-%d}"  # base data plus data/updates
     assert [r["Model"] for r in body["rows"]] == MODELS
     # Same numbers as the engine run directly (scripts/verify.py output).
     from app.api.state import state
@@ -168,18 +170,22 @@ def _upload(client, text, name="new.csv"):
 
 
 def test_forecast_upload_valid(client):
-    csv = "Date,VN_Index,Open,High,Low,Volume\n2026-01-02,1790.10,1784.49,1795.00,1780.20,610.5M\n"
+    from app.api.state import state
+
+    c = float(state.history.VN_Index.iloc[-1])
+    day = state.history.index[-1] + pd.offsets.BDay(1)
+    csv = f"Date,VN_Index,Open,High,Low,Volume\n{day:%Y-%m-%d},{c * 1.003:.2f},{c:.2f},{c * 1.006:.2f},{c * 0.997:.2f},610.5M\n"
     r = _upload(client, csv)
     assert r.status_code == 200, r.text
     body = strict_json(r)
-    assert body["uploaded_sessions"] == 1 and body["cutoff"] == "2026-01-02"
+    assert body["uploaded_sessions"] == 1 and body["cutoff"] == f"{day:%Y-%m-%d}"
     assert len(body["rows"]) == 8
 
 
 @pytest.mark.parametrize("csv,name", [
     ("Date,VN_Index\n2026-01-02,1790\n", "missing.csv"),                                            # missing columns
     ("Date,VN_Index,Open,High,Low,Volume\n2025-12-31,1790,1784,1795,1780,600M\n", "old.csv"),        # overlaps base data
-    ("Date,VN_Index,Open,High,Low,Volume\n2026-01-02,1790,1784,1770,1780,600M\n", "badhl.csv"),      # High < Low
+    ("Date,VN_Index,Open,High,Low,Volume\n2099-01-02,1790,1784,1770,1780,600M\n", "badhl.csv"),      # High < Low
     ("anything", "notes.txt"),                                                                       # wrong extension
 ])
 def test_forecast_upload_invalid(client, csv, name):

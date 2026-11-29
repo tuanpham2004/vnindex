@@ -13,6 +13,7 @@ from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
+from app.api.data_routes import router as data_router
 from app.api.routes import ApiError, router as api_router
 from app.api.state import state
 from app.config import ROOT
@@ -42,6 +43,7 @@ def create_app() -> FastAPI:
     app = FastAPI(title="VN-Risk AI", version="1.0", lifespan=lifespan, docs_url="/api/docs", redoc_url=None, openapi_url="/api/openapi.json")
     app.mount("/static", StaticFiles(directory=ROOT / "app" / "static"), name="static")
     app.include_router(api_router)
+    app.include_router(data_router)
     app.include_router(page_router)
 
     @app.exception_handler(ApiError)

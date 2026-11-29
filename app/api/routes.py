@@ -158,6 +158,7 @@ def meta():
         "lambdas": records(lambdas[["Hybrid", "Lambda"]]),
         "last_close": float(last.VN_Index),
         "last_sigma_target": float(last.sigma_target),
+        "history_end": f"{state.history.index[-1]:%Y-%m-%d}" if state.ready else None,
         "llm_available": bool(config.OPENAI_API_KEY),
         "llm_model": config.OPENAI_MODEL,
     }
