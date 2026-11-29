@@ -89,9 +89,7 @@ _extended_cache = {}
 def extended_market():
     """Research market data plus sessions appended from data/updates (r, sigma_target via make_features)."""
     base = market_frame()
-    if not state.ready:
-        return base
-    history = state.history
+    history = state.history  # waits for the data only, never for the models
     key = (len(history), f"{history.index[-1]:%Y-%m-%d}")
     if key not in _extended_cache:
         if len(history) == len(state.base_history):

@@ -33,6 +33,7 @@ async def lifespan(app: FastAPI):
     await asyncio.to_thread(_import_backend)
     state.start()  # load models in the background; /api/health reports readiness
     yield
+    await asyncio.to_thread(state.join)
 
 
 def _is_api(request: Request) -> bool:

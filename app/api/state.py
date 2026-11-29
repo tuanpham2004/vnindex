@@ -13,6 +13,7 @@ class EngineState:
 
     def __init__(self):
         self._ready = threading.Event()
+        self._data_ready = threading.Event()  # base + update history (set before models load)
         self._engine = None
         self._history = None
         self._base = None
@@ -34,11 +35,18 @@ class EngineState:
 
             self._base = normalize_market(pd.read_csv(MARKET_CSV))
             self._history = self._merge_updates()
+            self._data_ready.set()
             self._engine = PredictionEngine(MODEL_DIR)
         except Exception as exc:  # surfaced through /api/health
             self.error = f"{type(exc).__name__}: {exc}"
         finally:
+            self._data_ready.set()
             self._ready.set()
+
+    def join(self, timeout=180):
+        """Wait for the loader thread; called on shutdown so torch is never torn down mid-import."""
+        if self._thread is not None:
+            self._thread.join(timeout)
 
     @property
     def ready(self):
@@ -55,6 +63,14 @@ class EngineState:
         if self.error:
             raise RuntimeError("Không tải được mô hình. Kiểm tra thư mục models/ và môi trường Python.")
 
+    def wait_data(self, timeout=180):
+        """Wait only for the market history (not the neural networks)."""
+        self.start()
+        if not self._data_ready.wait(timeout):
+            raise RuntimeError("Dữ liệu đang được tải, vui lòng thử lại sau ít giây.")
+        if self._history is None:
+            raise RuntimeError("Không tải được dữ liệu thị trường.")
+
     @property
     def engine(self):
         self.wait()
@@ -62,7 +78,7 @@ class EngineState:
 
     @property
     def history(self):
-        self.wait()
+        self.wait_data()
         return self._history
 
     def _merge_updates(self):
@@ -79,12 +95,12 @@ class EngineState:
 
     @property
     def base_history(self):
-        self.wait()
+        self.wait_data()
         return self._base
 
     def reload_updates(self):
         """Re-read data/updates after it changed; clears cached forecasts."""
-        self.wait()
+        self.wait_data()
         self._history = self._merge_updates()
         with self._cache_lock:
             self._cache.clear()
