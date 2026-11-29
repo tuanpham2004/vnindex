@@ -52,7 +52,7 @@ document.addEventListener("alpine:init", () => {
       if (histChart) histChart.destroy();
       const rows = this.res.rows;
       histChart = VRTV.create(this.$refs.chart, {
-        format: "pct", digits: 2, height: 440, ranges: true, title: "Sigma dự báo và Sigma_Target trên tập Test", filename: "du-bao-lich-su",
+        format: "pct", digits: 2, height: 440, ranges: true, initialMonths: 3, title: "Sigma dự báo và Sigma_Target trên tập Test", filename: "du-bao-lich-su",
         series: [VRTV.modelSeries(rows, "Sigma_Target", { name: "Sigma_Target", width: 1.6, color: "rgba(29,28,26,.5)" })]
           .concat(this.res.models.map((m) => VRTV.modelSeries(rows, m))),
       });

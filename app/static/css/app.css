@@ -353,6 +353,7 @@ html.present .tv-hint { display: none; }
 .fc-models { height: 300px; }
 .panel.expanded .fc-models { height: 440px; }
 .panel.expanded .tv-holder { height: 440px !important; }
+.scrub-reset { border: 0; background: #F3F2EE; color: var(--ink); border-radius: 999px; font: inherit; font-size: .72rem; font-weight: 600; padding: 1px 8px; margin-left: 4px; cursor: pointer; }
 .scrub-chip { display: inline-flex; align-items: center; gap: 6px; font-size: .76rem; background: var(--ink); color: var(--paper); border-radius: 999px; padding: 3px 10px; }
 .hy-row { display: grid; grid-template-columns: 96px 1fr; gap: 10px; align-items: center; padding: 9px 6px; border-radius: 6px; cursor: pointer; }
 .hy-row:hover, .hy-row.sel { background: var(--surface-2); }

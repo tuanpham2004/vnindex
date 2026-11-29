@@ -152,6 +152,8 @@ document.addEventListener("alpine:init", () => {
       } catch (e) { this.hist = null; }
     },
 
+    latest() { this.scrub = null; },
+
     select(model) {
       this.selected = model;
       VR.storageSet("vnrisk.fc.model", model);
@@ -231,8 +233,8 @@ document.addEventListener("alpine:init", () => {
       const dates = new Set(rows.map((r) => r.Date));
       fcCharts.history = VRTV.create(this.$refs.history, {
         format: "pct", digits: 2, height: 300, title: "Sigma T+1 theo ngày cutoff", filename: "du-bao-theo-thoi-gian",
-        onCrosshair: (t) => { this.scrub = t && dates.has(t) && t !== (this.current && this.current.cutoff) ? t : null; },
-        onClick: (t) => { if (dates.has(t)) { this.scrub = null; this.cutoff = t; this.run(); } },
+        // Only a click changes the dashboard (hovering just moves the crosshair: no re-render, no lag).
+        onClick: (t) => { if (dates.has(t)) this.scrub = t === (this.current && this.current.cutoff) ? null : t; },
         series: VR.MODELS.map((m) => VRTV.modelSeries(rows, m, { width: 1.6 })),
       });
       this.emphasizeHistory();

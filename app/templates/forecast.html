@@ -10,7 +10,8 @@
   <div class="page-head" style="margin-bottom:0">
     <div><div class="eyebrow">Demo trực tiếp · inference từ mô hình đã lưu</div><h1>{{ page.title }}</h1></div>
     <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
-      <span class="scrub-chip" x-show="scrub" x-cloak>{{ icon("move-horizontal") }}<span x-text="scrub ? 'Đang xem cutoff ' + VR.fmt.date(scrub) : ''"></span></span>
+      <span class="scrub-chip" x-show="scrub" x-cloak>{{ icon("history") }}<span x-text="scrub ? 'Đang xem cutoff ' + VR.fmt.date(scrub) : ''"></span>
+        <button type="button" class="scrub-reset" @click="latest()">Về mới nhất</button></span>
       <span class="chip navy" x-show="view" x-cloak>{{ icon("calendar") }}<span x-text="view ? 'Dự báo cho phiên liền sau ' + VR.fmt.date(view.cutoff) : ''"></span></span>
     </div>
   </div>
@@ -67,8 +68,8 @@
     </section>
 
     <section class="panel s7" data-panel="history" :class="{ expanded: expanded === 'history' }">
-      <div class="panel-head"><div><h2>Dự báo theo thời gian</h2><p x-text="'Sigma T+1 tại ' + histCount + ' ngày cutoff gần nhất · rê chuột để tua cả trang, bấm để chọn ngày'"></p></div>{{ expand_btn('history') }}</div>
-      <div x-ref="history" @mouseleave="scrub = null"></div>
+      <div class="panel-head"><div><h2>Dự báo theo thời gian</h2><p x-text="'Sigma T+1 tại ' + histCount + ' ngày cutoff gần nhất · bấm vào một ngày để xem cả trang tại ngày đó'"></p></div>{{ expand_btn('history') }}</div>
+      <div x-ref="history"></div>
     </section>
 
     <section class="panel s4" data-panel="hybrid" :class="{ expanded: expanded === 'hybrid' }">
@@ -130,7 +131,7 @@
       </div>
     </section>
   </div>
-  {{ note("Dự báo độ lớn biến động, không dự báo chiều tăng/giảm. Mỗi điểm trên biểu đồ theo thời gian là dự báo T+1 dùng đúng dữ liệu đã biết tại ngày cutoff đó. Phím Esc: thu nhỏ khung đang phóng to.") }}
+  {{ note("Dự báo độ lớn biến động, không dự báo chiều tăng/giảm. Mỗi điểm trên biểu đồ theo thời gian là dự báo T+1 dùng đúng dữ liệu đã biết tại ngày cutoff đó. Bấm một ngày để xem lại, “Về mới nhất” để quay về. Phím Esc: thu nhỏ khung đang phóng to.") }}
 </div>
 {% endblock %}
 {% block scripts %}<script src="{{ base }}/static/vendor/motion.js"></script><script src="{{ base }}/static/js/pages/forecast.js"></script>{% endblock %}

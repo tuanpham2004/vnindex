@@ -87,7 +87,7 @@ document.addEventListener("alpine:init", () => {
       if (riskCharts.var) riskCharts.var.destroy();
       const markers = rows.filter((r) => r.Violation).map((r) => ({ time: r.Date, position: "inBar", color: "#B23A2E", shape: "circle", size: 0.9 }));
       riskCharts.var = VRTV.create(this.$refs.varChart, {
-        format: "pct", digits: 2, height: 400, ranges: true, baseline: 0, title: "Lợi suất thực tế và ngưỡng VaR", filename: `var-${this.model}-${this.confidence}`,
+        format: "pct", digits: 2, height: 400, ranges: true, initialMonths: 6, baseline: 0, title: "Lợi suất thực tế và ngưỡng VaR", filename: `var-${this.model}-${this.confidence}`,
         onClick: (t) => { if (this.dates.includes(t)) this.sessionDate = t; },
         series: [
           { id: "ret", name: "Lợi suất log", type: "line", color: "#8A867E", width: 1.2, data: VRTV.points(rows, "Actual_Return"), markers },
@@ -138,7 +138,7 @@ document.addEventListener("alpine:init", () => {
       const rows = h.series;
       if (riskCharts.hy) riskCharts.hy.destroy();
       riskCharts.hy = VRTV.create(this.$refs.hybridSeries, {
-        format: "pct", digits: 2, height: 300, ranges: true, title: "Sigma_Target, baseline và hybrid", filename: `hybrid-${h.hybrid}`,
+        format: "pct", digits: 2, height: 300, ranges: true, initialMonths: 6, title: "Sigma_Target, baseline và hybrid", filename: `hybrid-${h.hybrid}`,
         onClick: (t) => { if (this.dates.includes(t)) { this.hybridDate = t; this.loadHybrid(); } },
         series: [
           VRTV.modelSeries(rows, "Sigma_Target", { width: 2.2, color: "rgba(29,28,26,.7)" }),
