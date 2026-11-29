@@ -1,0 +1,6 @@
+* text=auto eol=lf
+*.keras binary
+*.pkl binary
+*.png binary
+*.woff2 binary
+*.ps1 text eol=crlf
