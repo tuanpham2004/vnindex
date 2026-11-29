@@ -1,7 +1,8 @@
 import streamlit as st
 import pandas as pd
 import plotly.express as px
-from core import dashboard as d
+from app.services import data as d
+import streamlit_compat as ui
 
 st.title('Dự báo volatility lịch sử')
 try:
@@ -17,10 +18,10 @@ view=df.loc[df.Date.between(pd.Timestamp(range_[0]),pd.Timestamp(range_[1]))]
 if view.empty:
     st.warning('Không có phiên trong khoảng đã chọn.'); st.stop()
 cols=['Sigma_Target',*models]
-fig=px.line(view,x='Date',y=cols,color_discrete_map=d.COLORS,labels={'Date':'Ngày','value':'Volatility','variable':'Chuỗi'})
+fig=px.line(view,x='Date',y=cols,color_discrete_map=ui.COLORS,labels={'Date':'Ngày','value':'Volatility','variable':'Chuỗi'})
 fig.for_each_trace(lambda tr: tr.update(name='Volatility mục tiêu',line=dict(width=1.3,dash='dot')) if tr.name=='Sigma_Target' else tr.update(line=dict(width=1.9)))
 fig.update_yaxes(tickformat='.1%')
-st.plotly_chart(d.chart_layout(fig,height=460),use_container_width=True)
+st.plotly_chart(ui.chart_layout(fig,height=460),use_container_width=True)
 if models:
     st.subheader('Sai số trên khoảng hiển thị')
     error=pd.DataFrame([{'Model':m,'MSE':((view[m]-view.Sigma_Target)**2).mean(),'MAE':(view[m]-view.Sigma_Target).abs().mean(),'N':len(view)} for m in models])

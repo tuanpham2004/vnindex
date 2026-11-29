@@ -1,6 +1,6 @@
 """Optional OpenAI tool calling. No API key stored by this module."""
 import json
-from core.risk import MODELS
+from app.services.risk import MODELS
 
 TOOLS=[{'type':'function','function':{'name':'research_query','description':'Query local VN-Index thesis results, run saved forecasting models, calculate VaR, or retrieve notebook notes. Forecast uses only selected historical cutoff. All sigma and return values are decimal, not percent.', 'parameters':{'type':'object','properties':{'topic':{'type':'string','enum':['forecast','var','hybrid','scores','backtest','dm','config','knowledge']},'model':{'type':'string','enum':[*MODELS,'ALL']},'confidence':{'type':'integer','enum':[95,99]},'capital':{'type':'number','minimum':0,'maximum':1e15},'split':{'type':'string','enum':['Test','Validation']},'metric':{'type':'string','enum':['MSE','MAE']},'question':{'type':'string'}},'required':['topic'],'additionalProperties':False}}}]
 

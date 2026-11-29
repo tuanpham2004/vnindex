@@ -5,7 +5,7 @@ import pandas as pd
 import streamlit as st
 import plotly.graph_objects as go
 import plotly.express as px
-from core.risk import MODELS, P_COLS, load_predictions, historical_var, compare_models, test_decision
+from app.services.risk import MODELS, P_COLS, load_predictions, historical_var, compare_models, test_decision
 
 ROOT = Path(__file__).resolve().parents[1]
 

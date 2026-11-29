@@ -2,7 +2,8 @@ import streamlit as st
 import pandas as pd
 import plotly.graph_objects as go
 import plotly.express as px
-from core import dashboard as d
+from app.services import data as d
+import streamlit_compat as ui
 
 st.title('Thị trường VN-Index')
 try:
@@ -26,13 +27,13 @@ e.metric('Khối lượng (đơn vị nguồn)',f'{last.Volume:,.0f}')
 st.caption(f'Các KPI tại phiên cuối của khoảng chọn: {last.Date:%d/%m/%Y}.')
 fig=go.Figure(go.Candlestick(x=view.Date,open=view.Open,high=view.High,low=view.Low,close=view.VN_Index,increasing_line_color='#2DD4BF',decreasing_line_color='#F87171'))
 fig.update_layout(xaxis_rangeslider_visible=False,yaxis_title='Điểm',xaxis_title='Ngày')
-st.plotly_chart(d.chart_layout(fig,height=440),use_container_width=True)
+st.plotly_chart(ui.chart_layout(fig,height=440),use_container_width=True)
 a,b=st.columns(2)
 with a:
-    st.plotly_chart(d.chart_layout(px.bar(view,x='Date',y='Volume',title='Khối lượng giao dịch',labels={'Date':'Ngày','Volume':'Khối lượng'},color_discrete_sequence=['#60A5FA']),height=290),use_container_width=True)
+    st.plotly_chart(ui.chart_layout(px.bar(view,x='Date',y='Volume',title='Khối lượng giao dịch',labels={'Date':'Ngày','Volume':'Khối lượng'},color_discrete_sequence=['#60A5FA']),height=290),use_container_width=True)
 with b:
-    st.plotly_chart(d.chart_layout(px.line(view,x='Date',y='r',title='Lợi suất log',labels={'Date':'Ngày','r':'Lợi suất'},color_discrete_sequence=['#A78BFA']).update_yaxes(tickformat='.1%'),height=290),use_container_width=True)
+    st.plotly_chart(ui.chart_layout(px.line(view,x='Date',y='r',title='Lợi suất log',labels={'Date':'Ngày','r':'Lợi suất'},color_discrete_sequence=['#A78BFA']).update_yaxes(tickformat='.1%'),height=290),use_container_width=True)
 st.subheader('Volatility mục tiêu (GK đã hiệu chỉnh)')
-st.plotly_chart(d.chart_layout(px.line(view,x='Date',y='sigma_target',labels={'Date':'Ngày','sigma_target':'Volatility proxy'},color_discrete_sequence=['#2DD4BF']).update_yaxes(tickformat='.1%'),height=320),use_container_width=True)
+st.plotly_chart(ui.chart_layout(px.line(view,x='Date',y='sigma_target',labels={'Date':'Ngày','sigma_target':'Volatility proxy'},color_discrete_sequence=['#2DD4BF']).update_yaxes(tickformat='.1%'),height=320),use_container_width=True)
 st.caption('Đây là biến đại diện trong nghiên cứu, không phải volatility tiềm ẩn quan sát trực tiếp.')
 st.download_button('Tải dữ liệu khoảng đã chọn (CSV)',view.to_csv(index=False).encode('utf-8-sig'),'vnindex_history.csv','text/csv')

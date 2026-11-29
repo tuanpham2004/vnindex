@@ -1,7 +1,8 @@
 import streamlit as st
 import numpy as np
 import plotly.express as px
-from core import dashboard as d
+from app.services import data as d
+import streamlit_compat as ui
 
 st.title('VN-Risk AI')
 st.caption('HỆ THỐNG DỰ BÁO BIẾN ĐỘNG VÀ QUẢN TRỊ RỦI RO VN-INDEX')
@@ -24,7 +25,7 @@ left,right = st.columns([2,1])
 with left:
     st.subheader('Diễn biến VN-Index')
     fig = px.line(market.tail(390),x='Date',y='VN_Index',labels={'Date':'Ngày','VN_Index':'Điểm'},color_discrete_sequence=['#2DD4BF'])
-    st.plotly_chart(d.chart_layout(fig,height=330),use_container_width=True)
+    st.plotly_chart(ui.chart_layout(fig,height=330),use_container_width=True)
     st.caption('390 phiên gần nhất trong dữ liệu gốc.')
 with right:
     st.subheader('Kết quả nghiên cứu')

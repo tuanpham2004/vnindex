@@ -2,8 +2,8 @@ from pathlib import Path
 import streamlit as st
 import pandas as pd
 import plotly.express as px
-from core.dashboard import COLORS
-from core.prediction import PredictionEngine, normalize_market, append_new, read_upload, calculate_var
+from streamlit_compat import COLORS
+from app.services.prediction import PredictionEngine, normalize_market, append_new, read_upload, calculate_var
 
 ROOT=Path(__file__).resolve().parents[1]
 

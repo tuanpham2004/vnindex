@@ -1,19 +1,19 @@
 from pathlib import Path
 import pandas as pd
 import streamlit as st
-from core.assistant import ResearchTools, route, format_answer
-from core.risk import MODELS
+from app.services.assistant import ResearchTools, route, format_answer
+from app.services.risk import MODELS
 
 ROOT=Path(__file__).resolve().parents[1]
 
 @st.cache_resource
 def engine():
-    from core.prediction import PredictionEngine
+    from app.services.prediction import PredictionEngine
     return PredictionEngine(ROOT/'models')
 
 @st.cache_data
 def base_history():
-    from core.prediction import normalize_market
+    from app.services.prediction import normalize_market
     return normalize_market(pd.read_csv(ROOT/'data/market_data.csv'))
 
 @st.cache_data(show_spinner=False)
@@ -40,7 +40,7 @@ with st.expander('Thiết lập dữ liệu và tham số mặc định',expande
     split=st.radio('Tập đánh giá',['Test','Validation'],horizontal=True)
     metric=st.radio('Thước đo',['MSE','MAE'],horizontal=True)
     try:
-        from core.prediction import append_new,read_upload
+        from app.services.prediction import append_new,read_upload
         history=base_history()
         f=st.file_uploader('Bổ sung phiên mới (CSV/XLSX sheet Index)',type=['csv','xlsx'],key='assistant_upload')
         if f is not None: history=append_new(history,read_upload(f))
@@ -87,7 +87,7 @@ if question:
         try:
             with st.spinner('Đang truy vấn mô hình và dữ liệu...'):
                 if mode.startswith('AI'):
-                    from core.assistant_llm import ask_llm
+                    from app.services.assistant_llm import ask_llm
                     answer,evidence=ask_llm(key,api_model,question,research,defaults,old)
                 else:
                     args=route(question,model,confidence,capital,split,metric)

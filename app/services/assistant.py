@@ -5,7 +5,7 @@ import unicodedata
 from pathlib import Path
 from statistics import NormalDist
 import pandas as pd
-from core.risk import MODELS, load_predictions, compare_models, P_COLS, test_decision
+from app.services.risk import MODELS, load_predictions, compare_models, P_COLS, test_decision
 
 
 def plain(s):
@@ -38,7 +38,7 @@ class ResearchTools:
     def forecast(self):
         if self.forecast_loader:
             return self.forecast_loader()
-        from core.prediction import PredictionEngine, normalize_market
+        from app.services.prediction import PredictionEngine, normalize_market
         h=normalize_market(pd.read_csv(self.root/'data/market_data.csv'))
         table,mu=PredictionEngine(self.root/'models').forecast(h)
         return table,mu,str(h.index[-1].date())
@@ -60,7 +60,7 @@ class ResearchTools:
             result=compare_models(df,1-confidence/100,self.config['min_sigma'])
             if model!='ALL': result=result[result.Model==model]
             for p in P_COLS: result[p+'_Decision']=result[p].map(test_decision)
-            return {'topic':topic,'confidence':confidence,'period':[str(df.Date.min().date()),str(df.Date.max().date())], 'rows':records(result),'source':'core/risk.py + results/test_predictions.csv (tính lại)'}
+            return {'topic':topic,'confidence':confidence,'period':[str(df.Date.min().date()),str(df.Date.max().date())], 'rows':records(result),'source':'app/services/risk.py + results/test_predictions.csv (tính lại)'}
         if topic=='dm':
             df=pd.read_csv(self.root/'results/dm_results.csv')
             if 'Metric' in df: df=df[df.Metric==metric]
@@ -77,7 +77,7 @@ class ResearchTools:
             if topic=='var':
                 table=table.copy(); table['VaR_Threshold']=mu+NormalDist().inv_cdf(1-confidence/100)*table.Sigma
                 table['VaR_VND']=table.VaR_Threshold.map(lambda q:capital*max(0,-math.expm1(q)))
-            return {'topic':topic,'cutoff':cutoff,'mu':mu,'confidence':confidence,'capital':capital,'rows':records(table),'source':'core/prediction.py + models/ + data/market_data.csv hoặc dữ liệu bổ sung','note':'Dự báo phiên ngay sau cutoff; không dự báo chiều giá. VaR một phiên, giả định chuẩn, khoản đầu tư mô phỏng bám VN-Index.'}
+            return {'topic':topic,'cutoff':cutoff,'mu':mu,'confidence':confidence,'capital':capital,'rows':records(table),'source':'app/services/prediction.py + models/ + data/market_data.csv hoặc dữ liệu bổ sung','note':'Dự báo phiên ngay sau cutoff; không dự báo chiều giá. VaR một phiên, giả định chuẩn, khoản đầu tư mô phỏng bám VN-Index.'}
         raise ValueError('Chức năng không hỗ trợ.')
 
 
