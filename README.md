@@ -147,8 +147,8 @@ flowchart LR
 
 | Workflow | Scheduled | Other triggers | Concurrency | Timeout |
 |---|---|---|---|---|
-| **Update prices** (`update-prices.yml`) | `cron: "45 9 * * 1-5"` = **16:45 Vietnam time (UTC+7), Monday–Friday** | Web button (through the Worker), Actions tab, `gh workflow run` | group `update-prices`, runs queue (never cancelled) | 20 min |
-| **Site** (`site.yml`) | — | push to `main`; dispatched by *Update prices* when data changed; manual | group `pages`, runs queue (never cancelled) | 40 min (build job) |
+| **Update prices** (`update-prices.yml`) | `cron: "45 9 * * 1-5"` = **16:45 Vietnam time (UTC+7), Monday–Friday** | Web button (through the Worker), Actions tab, `gh workflow run` | group `update-prices`, a running job is never cancelled; only the newest waiting run is kept | 20 min |
+| **Site** (`site.yml`) | — | push to `main`; dispatched by *Update prices* when data changed; manual | group `pages`, a running job is never cancelled; only the newest waiting run is kept | 40 min (build job) |
 | **CI** (`ci.yml`) | — | push to `main`, pull requests, manual | — | 30 min |
 | **Deploy** (`deploy.yml`) | — | after *CI* succeeds on `main`; dispatched by *Update prices*; manual | — | default |
 

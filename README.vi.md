@@ -147,8 +147,8 @@ flowchart LR
 
 | Workflow | Theo lịch | Trigger khác | Concurrency | Timeout |
 |---|---|---|---|---|
-| **Update prices** (`update-prices.yml`) | `cron: "45 9 * * 1-5"` = **16:45 giờ Việt Nam (UTC+7), thứ 2–6** | Nút trên web (qua Worker), tab Actions, `gh workflow run` | nhóm `update-prices`, các lượt xếp hàng (không huỷ) | 20 phút |
-| **Site** (`site.yml`) | — | push lên `main`; được *Update prices* gọi khi có dữ liệu mới; chạy tay | nhóm `pages`, các lượt xếp hàng (không huỷ) | 40 phút (job build) |
+| **Update prices** (`update-prices.yml`) | `cron: "45 9 * * 1-5"` = **16:45 giờ Việt Nam (UTC+7), thứ 2–6** | Nút trên web (qua Worker), tab Actions, `gh workflow run` | nhóm `update-prices`, lượt đang chạy không bị huỷ; chỉ giữ lượt chờ mới nhất | 20 phút |
+| **Site** (`site.yml`) | — | push lên `main`; được *Update prices* gọi khi có dữ liệu mới; chạy tay | nhóm `pages`, lượt đang chạy không bị huỷ; chỉ giữ lượt chờ mới nhất | 40 phút (job build) |
 | **CI** (`ci.yml`) | — | push lên `main`, pull request, chạy tay | — | 30 phút |
 | **Deploy** (`deploy.yml`) | — | sau khi *CI* thành công trên `main`; được *Update prices* gọi; chạy tay | — | mặc định |
 
