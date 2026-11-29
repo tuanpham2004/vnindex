@@ -1,5 +1,7 @@
 # VN-Risk AI
 
+**English** · [Tiếng Việt](README.vi.md)
+
 ### Live demo: **https://tuanpham2004.github.io/vnindex**
 
 Fintech graduation thesis demo: forecasting the **one-day-ahead volatility (sigma) of the VN-Index** with 8 models and turning the forecast into a **one-day Value at Risk (VaR)**. Every number on the site comes from the saved thesis models and results. Nothing is retrained.
