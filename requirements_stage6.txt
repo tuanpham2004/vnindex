@@ -1,2 +1,0 @@
-# Only needed for optional OpenAI mode; offline mode uses stages 4 and 5.
-openai>=1.30,<3

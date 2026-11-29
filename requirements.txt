@@ -1,0 +1,28 @@
+# VN-Risk AI - single requirements file (Python 3.13, Windows).
+# Numerical stack is pinned exactly: changing it can alter the 1e-7 replay check.
+
+# Web
+fastapi==0.165.0
+starlette==1.10.0
+uvicorn[standard]==0.55.0
+jinja2==3.1.6
+python-multipart==0.0.34
+pydantic==2.14.4
+python-dotenv==1.2.4
+
+# Numerical / models (saved artifacts depend on these versions)
+numpy==2.5.5
+pandas==3.1.1
+scipy==1.18.1
+scikit-learn==1.6.1
+joblib==1.6.0
+keras==3.13.2
+torch==2.15.0
+openpyxl==3.1.5
+
+# Optional: LLM mode of the assistant only
+openai==2.54.0
+
+# Tests
+pytest==9.2.0
+httpx==0.29.0

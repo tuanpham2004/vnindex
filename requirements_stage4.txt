@@ -1,9 +1,0 @@
-keras==3.13.2
-torch
-scikit-learn==1.6.1
-joblib
-openpyxl
-streamlit
-pandas
-numpy
-plotly
