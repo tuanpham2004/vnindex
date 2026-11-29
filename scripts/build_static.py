@@ -40,6 +40,14 @@ def engine_fingerprint():
         if path.is_file():
             h.update(path.name.encode())
             h.update(path.read_bytes())
+    # float32 network inference can differ in the last bits between CPU instruction sets, so
+    # results are only reused on the same kind of machine (keeps the parity gate exact).
+    import platform
+
+    import torch
+
+    cap = torch.backends.cpu.get_cpu_capability() if hasattr(torch.backends.cpu, "get_cpu_capability") else ""
+    h.update(f"{platform.system()}|{platform.machine()}|{torch.__version__}|{cap}|{torch.get_num_threads()}".encode())
     return h.hexdigest()[:20]
 
 
