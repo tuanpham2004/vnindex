@@ -40,6 +40,15 @@ GRU-FIAPARCH** = econometric baseline + lambda × GRU residual (`lambda_params.c
 `residual_params.csv`). Outputs: sigma T+1, VaR 95/99 (`z = NormalDist().inv_cdf(1 - c/100)`),
 Kupiec/Christoffersen backtests, Diebold–Mariano tests. Thesis results tables live in `results/*.csv`.
 
+Training happened once in the thesis notebook `Volatility_Final.ipynb` (not in the repo; TF/Keras, seed 42):
+chronological 80/10/10 split, Fiszeder k on Train, `arch` MLE for GARCH/APARCH, custom Gaussian MLE for
+FIAPARCH (252 lags), LSTM/GRU(64) → Dense(32) → Dense(1) with EarlyStopping 10, residual GRUs on z-scored
+residuals, λ grid 0..1 step 0.02 on Validation MSE (λ = 1). Full table in README "Training (thesis notebook)".
+The app never trains.
+
+Historical and Risk pages extend past Test: Test rows unchanged + every later session forecast by
+`state.replay` (see §9). Users pick the period (all | test | live); "test" = the thesis numbers.
+
 ---
 
 ## 2. Layout
@@ -76,7 +85,9 @@ scripts/
   build_static.py    builds site/ from TestClient responses (see §4)
   check_static.py    parity gate: serves site/, headless Chrome (Playwright), compares 249 requests with FastAPI
   update_prices.py   fetch + validate + write new sessions (used by update-prices.yml)
-  screenshots.py     docs/screenshots/*.png
+  screenshots.py     docs/screenshots/: 8 pages + Methodology pipeline, journey_1..6.png and methodology_journey.gif
+                     (README "Training" section). Needs a running server; Playwright + Pillow (dev only, not in requirements)
+docs/screenshots/    README images
 worker/              Cloudflare Worker (src/index.js, wrangler.toml)
 tests/               pytest: test_api.py, test_updates.py, test_regression.py (62 tests); conftest sets VNRISK_WARMUP=0
 models/ data/ results/   thesis artefacts (binary/CSV — do not regenerate)
@@ -98,13 +109,19 @@ Quản trị rủi ro, Đánh giá mô hình, Trợ lý AI (Beta).
 ```powershell
 .\run.ps1                                              # start server at http://127.0.0.1:8000 and open browser
 $env:KERAS_BACKEND="torch"; .\.venv\Scripts\python.exe scripts\verify.py
-.\.venv\Scripts\python.exe -m pytest -q                # 61 tests, ~40 s
+.\.venv\Scripts\python.exe -m pytest -q                # 62 tests, ~70 s
 .\.venv\Scripts\python.exe scripts\build_static.py --base /vnindex   # static build into site/
-.\.venv\Scripts\python.exe scripts\check_static.py     # parity gate (needs Playwright Chromium)
+.\.venv\Scripts\python.exe scripts\check_static.py --site site --base /vnindex   # parity gate (Playwright Chromium)
+.\.venv\Scripts\python.exe scripts\screenshots.py http://127.0.0.1:8000           # README images (server running)
 ```
 
-Bash heredocs with Vietnamese/quotes break easily on this machine — for multi-line edits write a small
-Python script (or use the Edit tool) instead.
+- Bash heredocs with Vietnamese/quotes break easily on this machine — for multi-line edits write a small
+  Python script with the Write tool (or use the Edit tool) instead.
+- In Git Bash, `--base /vnindex` is rewritten to `C:/Program Files/Git/vnindex`: prefix `MSYS_NO_PATHCONV=1`
+  (or run from PowerShell).
+- If only Python 3.12 is installed, a 3.12 venv works with the same pins (torch CPU wheel from
+  `https://download.pytorch.org/whl/cpu`); the 1e-7 gate passes. `pip install playwright pillow` for the dev scripts.
+- Rebuilding site/ locally: `--reuse-from <previous site/data/forecast.json>` skips the ~3 min forecast recompute.
 
 ---
 

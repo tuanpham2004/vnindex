@@ -15,18 +15,21 @@ The UI is in Vietnamese. Data: research set 04/01/2010 – 31/12/2025, plus new 
 ## Contents
 
 1. [What the site does](#what-the-site-does)
+   - [Historical and Risk pages: Test and after Test](#historical-and-risk-pages-test-and-after-test)
+   - [Screenshots](#screenshots)
 2. [Methodology](#methodology)
-3. [Key results](#key-results)
-4. [Architecture](#architecture)
-5. [Data refresh (reload) cycle](#data-refresh-reload-cycle)
-6. [Pipelines and schedulers](#pipelines-and-schedulers)
-7. [MLOps: how the thesis numbers stay correct](#mlops-how-the-thesis-numbers-stay-correct)
-8. [AI assistant (Beta)](#ai-assistant-beta)
-9. [Run locally](#run-locally)
-10. [Repository setup (owner, one time)](#repository-setup-owner-one-time)
-11. [Project structure](#project-structure)
-12. [Limitations and disclaimer](#limitations-and-disclaimer)
-13. [Third-party assets](#third-party-assets)
+3. [Training (thesis notebook)](#training-thesis-notebook)
+4. [Key results](#key-results)
+5. [Architecture](#architecture)
+6. [Data refresh (reload) cycle](#data-refresh-reload-cycle)
+7. [Pipelines and schedulers](#pipelines-and-schedulers)
+8. [MLOps: how the thesis numbers stay correct](#mlops-how-the-thesis-numbers-stay-correct)
+9. [AI assistant (Beta)](#ai-assistant-beta)
+10. [Run locally](#run-locally)
+11. [Repository setup (owner, one time)](#repository-setup-owner-one-time)
+12. [Project structure](#project-structure)
+13. [Limitations and disclaimer](#limitations-and-disclaimer)
+14. [Third-party assets](#third-party-assets)
 
 ---
 
@@ -36,7 +39,7 @@ The UI is in Vietnamese. Data: research set 04/01/2010 – 31/12/2025, plus new 
 |---|---|
 | **Tổng quan** | Headline KPIs, VN-Index over the last 12 months, key thesis results |
 | **Thị trường** | VN-Index price, volume, log-returns and the volatility proxy. Four charts with synced crosshair and time range |
-| **Phương pháp** | Animated pipeline. **"Hành trình của một phiên"** plays one real Test session end to end: candle → Garman–Klass target → 60×8 feature window → models → comparison with the actual value → VaR and violation. The training step is labelled as a schematic |
+| **Phương pháp** | Animated pipeline. **"Hành trình của một phiên"** plays one real Test session end to end: candle → Garman–Klass target → 60×8 feature window → models → comparison with the actual value → VaR and violation. The training step is labelled as a schematic ([how training was done](#training-thesis-notebook)) |
 | **Dự báo T+1** | Linked dashboard for the next session: 8-model comparison, forecasts at the last 60 cutoffs, hybrid decomposition, VaR simulator and detail table. Selecting a model highlights it in every panel; clicking a date shows the whole page at that cutoff; any panel can be expanded |
 | **Dự báo lịch sử** | One-step-ahead forecasts against `Sigma_Target` from the start of Test to the latest session (thesis Test set plus the sessions after it), with windowed MSE/MAE and presets All / Test / After Test. Opens on the last 3 months |
 | **Quản trị rủi ro** | VaR 95%/99% with violations, Binomial/Kupiec/Christoffersen tests, a single-session simulator, CSV export and the hybrid breakdown. Backtest period: All (default), Test (the thesis results) or After Test |
@@ -51,6 +54,47 @@ Time-series charts behave like TradingView:
 
 Colours encode the model family (econometric = steel blue, deep learning = green, hybrid = clay). Within a family, models are told apart by line style.
 
+### Historical and Risk pages: Test and after Test
+
+The core idea: **the T+1 model produces sigma, and sigma goes into the VaR formula to give the threshold.** The Historical and Risk pages apply this to every past session from the start of Test up to the latest session, so each point is a genuine out-of-sample forecast. It is made with information up to the previous session, then compared with what actually happened.
+
+| Period | Sessions | Where the numbers come from |
+|---|---|---|
+| **Test** (thesis) | 14/06/2024 – 31/12/2025, 390 sessions | `results/test_predictions.csv`, unchanged. These are the thesis results |
+| **After Test** | 05/01/2026 – latest session (grows every trading day) | Computed at build time for each session in `data/updates/`:<ul><li>sigma from the saved models (`PredictionEngine.replay`, no retraining);</li><li>`Actual_Return` = log-return of the session;</li><li>`Sigma_Target` = k · sigma_GK;</li><li>`rolling_mean` (μ) = mean of the previous 60 returns.</li></ul>These are built exactly like the stored Test rows. μ is also the same μ the T+1 page uses |
+
+How to use them:
+- **Dự báo lịch sử**:
+  - The **Cửa sổ** buttons pick the window: *Toàn bộ* (start of Test → latest), *Tập Test*, *Sau Test*, *6 tháng cuối*, *3 tháng cuối*. You can also type your own dates.
+  - The MSE/MAE table is computed on the selected window.
+  - The "Sau Test" arrow on the chart marks the first session after Test.
+- **Quản trị rủi ro**:
+  - **Giai đoạn backtest** picks the period: *Toàn bộ* (default), *Tập Test* or *Sau Test*. *Tập Test* reproduces the thesis results; cite these.
+  - Hits, the Kupiec / Christoffersen tests, the 8-model comparison and the CSV export all follow the chosen period.
+  - The Hybrid tab accepts any session.
+  - Click a date on the VaR chart to see that session's simulated profit/loss.
+  - Zooming only changes the view, not the tests.
+- **Unchanged pages:** *Đánh giá mô hình*, the session journey on *Phương pháp* and the assistant stay on the thesis Test set.
+- **Next session:** the VaR for the next, not yet traded session is on **Dự báo T+1**.
+
+API: `GET /api/historical` returns `test_start`, `test_end`, `live_start`, `data_end`, `test_sessions`, `live_sessions`. `GET /api/risk` and `GET /api/risk/export` take `period=all|test|live` (default `all`).
+
+### Screenshots
+
+<details>
+<summary>All 8 pages (click to expand)</summary>
+
+| | |
+|---|---|
+| ![Tổng quan](docs/screenshots/01_overview.png) | ![Thị trường](docs/screenshots/02_market.png) |
+| ![Phương pháp](docs/screenshots/03_methodology.png) | ![Dự báo T+1](docs/screenshots/04_forecast.png) |
+| ![Dự báo lịch sử](docs/screenshots/05_historical.png) | ![Quản trị rủi ro](docs/screenshots/06_risk.png) |
+| ![Đánh giá mô hình](docs/screenshots/07_evaluation.png) | ![Trợ lý AI](docs/screenshots/08_assistant.png) |
+
+</details>
+
+Regenerate with `scripts/screenshots.py` (see [Run locally](#run-locally)).
+
 ## Methodology
 
 | Item | Value |
@@ -61,13 +105,64 @@ Colours encode the model family (econometric = steel blue, deep learning = green
 | Models | GARCH, APARCH, FIAPARCH · LSTM, GRU · GRU-GARCH, GRU-APARCH, GRU-FIAPARCH |
 | Hybrid | `sigma = max(sigma_baseline + λ · GRU_residual, sigma_min)`, λ chosen on Validation (λ = 1 for all three) |
 | VaR | `q = μ + Φ⁻¹(α) · σ̂` (μ = mean of the last 60 log-returns); `VaR = V · max(0, −(e^q − 1))` |
-| Splits | Train ≤ 16/11/2022 · Validation ≤ 13/06/2024 · Test ≤ 31/12/2025 (390 sessions) |
+| Splits | Train 25/05/2010 – 16/11/2022 (3,119) · Validation – 13/06/2024 (390) · Test – 31/12/2025 (390). Chronological, no shuffling |
+
+## Training (thesis notebook)
+
+![Hành trình của một phiên: the Methodology page animation](docs/screenshots/methodology_journey.gif)
+
+*The "Hành trình của một phiên" player on the Methodology page, shown for session 31/12/2025: session data → feature window → training (schematic) → inference by 8 models → comparison with the actual value → VaR.*
+
+Training was done **once**, in the research notebook `Volatility_Final.ipynb` (TensorFlow/Keras, seed 42). The notebook is not part of this repository, and training never runs in the app. The site only loads the saved outputs in `models/`. Keras 3 on the torch backend reproduces the 390 Test forecasts within 1e-7 (see [MLOps](#mlops-how-the-thesis-numbers-stay-correct)).
+
+| # | Step | Details |
+|---|---|---|
+| 1 | Samples | Each sample is the 60 sessions **before** the target session × 8 features, with features shifted one session. The label is that session's `sigma_target`. Sessions without a full window (indicator warm-up) are dropped |
+| 2 | Split | Chronological 80 % / 10 % / 10 %, no shuffling: Train 3,119 (25/05/2010 – 16/11/2022), Validation 390 (17/11/2022 – 13/06/2024), Test 390 (14/06/2024 – 31/12/2025) |
+| 3 | Target scale | Fiszeder `k = √mean(r²) / √mean(sigma_GK²)` on Train = **1.119741**, so `sigma_target = k · sigma_GK` |
+| 4 | GARCH(1,1), APARCH(1,1,1) | `arch` package: constant mean, normal errors, MLE on Train returns (in %), up to 600 iterations, and the fit must converge. The fitted parameters are then fixed and run over the whole series to produce one-step-ahead sigma |
+| 5 | FIAPARCH(1,d,1) | Own Gaussian MLE of (ω, β, φ, d, γ, δ) with 252 lags in estimation and 2 starting points (both converge to the same loss). Bounds: d ∈ [0.05, 0.90], δ ∈ [0.8, 3], γ ∈ [−0.8, 0.8]. Deployment keeps the saved finite lag count (3,991) |
+| 6 | Scaling | `StandardScaler` fitted on the Train feature windows. Deep-model targets are divided by the Train mean sigma (0.010036) |
+| 7 | LSTM, GRU | Architecture: `Input(60, 8) → LSTM/GRU(64, dropout 0.2) → Dense(32, ReLU) → Dropout(0.2) → Dense(1)`. Training: Adam (lr 1e-3), MSE loss, batch 32, up to 50 epochs, no shuffling, EarlyStopping (val_loss, patience 10, best weights restored), ReduceLROnPlateau (×0.5, patience 3, min 1e-5). Best epoch: LSTM 28, GRU 19 |
+| 8 | Hybrid residual GRUs | Residual = `sigma_target − sigma_baseline` (GARCH, APARCH or FIAPARCH), z-scored with the Train mean and std. The same GRU architecture is trained on it with EarlyStopping (patience 10); best epoch is 3 for all three |
+| 9 | λ (Validation) | Grid 0 → 1, step 0.02 (51 values). For each hybrid, pick the λ that minimises the Validation MSE of `max(sigma_baseline + λ · residual, sigma_min)`. Result: **λ = 1** for all three. Validation MSE is 1.46–1.49e-05 vs. 1.87–3.06e-05 for the baseline alone |
+| 10 | Test | Everything above is frozen. MSE/MAE, VaR backtests and DM tests are computed once on the 390 Test sessions ([Key results](#key-results)) |
+
+Saved artifacts used by the app:
+
+| File | Step |
+|---|---|
+| `models/model_config.json` | features, lookback, `k`, target scale, `min_sigma`, split dates, FIAPARCH lag count (2–6) |
+| `models/econometric_params.csv` | GARCH / APARCH / FIAPARCH parameters (4–5) |
+| `models/feature_scaler.pkl` | StandardScaler (6) |
+| `models/LSTM.keras`, `models/GRU.keras` | deep models (7) |
+| `models/GRU_GARCH.keras`, `GRU_APARCH.keras`, `GRU_FIAPARCH.keras`, `models/residual_params.csv` | residual GRUs and their Train mean/std (8) |
+| `models/lambda_params.csv` | λ and the Validation MSE (9) |
+| `results/*.csv` | Test predictions, scores, VaR backtests, DM tests (10) |
+
+<details>
+<summary>The 6 stages of the animation, one by one</summary>
+
+| | |
+|---|---|
+| ![1 · Dữ liệu phiên](docs/screenshots/journey_1.png) | ![2 · Cửa sổ đặc trưng](docs/screenshots/journey_2.png) |
+| ![3 · Huấn luyện (minh hoạ)](docs/screenshots/journey_3.png) | ![4 · Suy luận 8 mô hình](docs/screenshots/journey_4.png) |
+| ![5 · So với thực tế](docs/screenshots/journey_5.png) | ![6 · VaR và backtest](docs/screenshots/journey_6.png) |
+
+1. **Dữ liệu phiên**: OHLC candle and previous close → Garman–Klass variance → `sigma_target`.
+2. **Cửa sổ đặc trưng**: the 60 × 8 window, coloured by its deviation from the Train mean.
+3. **Huấn luyện (minh hoạ)**: Train → Validation (λ) → Test, with the saved λ.
+4. **Suy luận 8 mô hình**: the three families, with hybrid = baseline + λ × residual.
+5. **So với thực tế**: the 8 forecasts next to the actual `sigma_target`.
+6. **VaR và backtest**: VaR 95 % / 99 % thresholds and whether the session was a violation.
+
+![Pipeline on the Methodology page](docs/screenshots/methodology_pipeline.png)
+
+</details>
 
 ## Key results
 
-Test set, 390 sessions; read from `results/`.
-
-The Historical and Risk pages continue past the Test set: for every session after 2025-12-31 in `data/updates/`, the saved models give the sigma forecast from information up to the previous session (`PredictionEngine.replay`, no retraining). `Actual_Return`, `Sigma_Target` and `rolling_mean` (mean of the previous 60 returns) are built exactly as the stored Test rows. The Test rows themselves are `results/test_predictions.csv`, unchanged, and the Evaluation page stays on the thesis Test set.
+Thesis Test set, 390 sessions; read from `results/`. On the Risk page, choose **Tập Test** to see exactly these numbers. *Toàn bộ* and *Sau Test* add the sessions after Test ([details](#historical-and-risk-pages-test-and-after-test)).
 
 | Model | MSE | MAE | VaR 99% hits (exp. 3.9) | VaR 95% hits (exp. 19.5) |
 |---|---|---|---|---|
@@ -192,7 +287,7 @@ Typical duration: about 3 minutes when forecasts are reused, about 5–6 minutes
 
 ### Pipeline 3: CI (tests)
 
-Installs the pinned environment (CPU torch), then runs `scripts/verify.py` (all checks) and `pytest` (61 tests: regression gate, every API endpoint, the updater, data refresh, journeys). It reports only: it does not block publishing by itself. The same regression gate also runs inside *Site*.
+Installs the pinned environment (CPU torch), then runs `scripts/verify.py` (all checks) and `pytest` (62 tests: regression gate, every API endpoint including the Test / after-Test periods, the updater, data refresh, journeys). It reports only: it does not block publishing by itself. The same regression gate also runs inside *Site*.
 
 ### Pipeline 4: Deploy (Docker image)
 
@@ -271,6 +366,7 @@ Other commands:
 .\.venv\Scripts\python.exe scripts\update_prices.py          # fetch new sessions now
 .\.venv\Scripts\python.exe scripts\build_static.py --out site # build the static site
 .\.venv\Scripts\python.exe scripts\check_static.py --site site # parity gate (needs Playwright + Edge/Chrome)
+.\.venv\Scripts\python.exe scripts\screenshots.py           # README images; server must be running (Playwright, Pillow for the GIF)
 docker run -p 7860:7860 ghcr.io/tuanpham2004/vnindex:latest   # full app from the published image
 ```
 
@@ -305,6 +401,7 @@ data/updates/             sessions appended by Update prices
 models/  results/         frozen thesis artifacts (read-only)
 scripts/                  verify, update_prices, build_static, check_static, screenshots
 tests/                    pytest: regression gate, API, updater
+docs/screenshots/         README images: 8 pages, Methodology animation (GIF + 6 stages)
 worker/                   Cloudflare Worker (update relay + Workers AI assistant)
 .github/workflows/        CI, Update prices, Site, Deploy
 Dockerfile                image of the full app
@@ -317,6 +414,7 @@ Dockerfile                image of the full app
 - The system forecasts the size of moves, not their direction, and gives no buy/sell signals.
 - New sessions come from an unofficial public source and are converted to the research convention (see above).
 - The AI assistant is a **Beta** feature: answers can be imprecise, so always check them against the pages with the numbers.
+- Sessions after Test are forecast with models frozen at the end of 2025. Their accuracy can drift as the market changes, and nothing is retrained automatically.
 - Historical Test results do not guarantee future performance. "Không bác bỏ H0" does not prove H0.
 - Research prototype, not investment advice.
 

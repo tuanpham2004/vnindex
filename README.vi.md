@@ -15,18 +15,21 @@ Giao diện tiếng Việt. Dữ liệu gồm bộ nghiên cứu 04/01/2010 – 
 ## Mục lục
 
 1. [Web làm được gì](#web-làm-được-gì)
+   - [Trang Dự báo lịch sử và Quản trị rủi ro: tập Test và sau Test](#trang-dự-báo-lịch-sử-và-quản-trị-rủi-ro-tập-test-và-sau-test)
+   - [Ảnh chụp màn hình](#ảnh-chụp-màn-hình)
 2. [Phương pháp](#phương-pháp)
-3. [Kết quả chính](#kết-quả-chính)
-4. [Kiến trúc](#kiến-trúc)
-5. [Chu kỳ cập nhật dữ liệu](#chu-kỳ-cập-nhật-dữ-liệu)
-6. [Pipeline và lịch chạy](#pipeline-và-lịch-chạy)
-7. [MLOps: giữ số liệu luận văn luôn đúng](#mlops-giữ-số-liệu-luận-văn-luôn-đúng)
-8. [Trợ lý AI (Beta)](#trợ-lý-ai-beta)
-9. [Chạy trên máy](#chạy-trên-máy)
-10. [Thiết lập repo (chủ repo, làm một lần)](#thiết-lập-repo-chủ-repo-làm-một-lần)
-11. [Cấu trúc dự án](#cấu-trúc-dự-án)
-12. [Hạn chế và lưu ý](#hạn-chế-và-lưu-ý)
-13. [Tài nguyên bên thứ ba](#tài-nguyên-bên-thứ-ba)
+3. [Huấn luyện (notebook luận văn)](#huấn-luyện-notebook-luận-văn)
+4. [Kết quả chính](#kết-quả-chính)
+5. [Kiến trúc](#kiến-trúc)
+6. [Chu kỳ cập nhật dữ liệu](#chu-kỳ-cập-nhật-dữ-liệu)
+7. [Pipeline và lịch chạy](#pipeline-và-lịch-chạy)
+8. [MLOps: giữ số liệu luận văn luôn đúng](#mlops-giữ-số-liệu-luận-văn-luôn-đúng)
+9. [Trợ lý AI (Beta)](#trợ-lý-ai-beta)
+10. [Chạy trên máy](#chạy-trên-máy)
+11. [Thiết lập repo (chủ repo, làm một lần)](#thiết-lập-repo-chủ-repo-làm-một-lần)
+12. [Cấu trúc dự án](#cấu-trúc-dự-án)
+13. [Hạn chế và lưu ý](#hạn-chế-và-lưu-ý)
+14. [Tài nguyên bên thứ ba](#tài-nguyên-bên-thứ-ba)
 
 ---
 
@@ -36,7 +39,7 @@ Giao diện tiếng Việt. Dữ liệu gồm bộ nghiên cứu 04/01/2010 – 
 |---|---|
 | **Tổng quan** | KPI chính, VN-Index 12 tháng gần nhất, các kết quả chính của luận văn |
 | **Thị trường** | Giá VN-Index, khối lượng, lợi suất log và volatility proxy. Bốn biểu đồ đồng bộ con trỏ và khung thời gian |
-| **Phương pháp** | Quy trình có hiệu ứng chuyển động. **"Hành trình của một phiên"** chạy một phiên Test thật từ đầu đến cuối: nến → biến mục tiêu Garman–Klass → cửa sổ đặc trưng 60×8 → mô hình → so với thực tế → VaR và vi phạm. Bước huấn luyện được ghi rõ là sơ đồ minh hoạ |
+| **Phương pháp** | Quy trình có hiệu ứng chuyển động. **"Hành trình của một phiên"** chạy một phiên Test thật từ đầu đến cuối: nến → biến mục tiêu Garman–Klass → cửa sổ đặc trưng 60×8 → mô hình → so với thực tế → VaR và vi phạm. Bước huấn luyện được ghi rõ là sơ đồ minh hoạ ([cách huấn luyện](#huấn-luyện-notebook-luận-văn)) |
 | **Dự báo T+1** | Dashboard liên kết cho phiên kế tiếp: so sánh 8 mô hình, dự báo tại 60 ngày cutoff gần nhất, phân rã Hybrid, mô phỏng VaR, bảng chi tiết. Chọn một mô hình thì mọi khung cùng làm nổi bật mô hình đó; bấm một ngày thì cả trang chuyển về cutoff đó; khung nào cũng phóng to được |
 | **Dự báo lịch sử** | Dự báo một phiên trước so với `Sigma_Target` từ đầu tập Test đến phiên mới nhất (tập Test của luận văn và các phiên sau đó), kèm MSE/MAE theo cửa sổ và các nút Toàn bộ / Tập Test / Sau Test. Mặc định mở 3 tháng gần nhất |
 | **Quản trị rủi ro** | VaR 95%/99% kèm vi phạm, kiểm định Binomial/Kupiec/Christoffersen, mô phỏng một phiên (Lãi/Lỗ theo màu), xuất CSV, phân rã Hybrid. Giai đoạn backtest: Toàn bộ (mặc định), Tập Test (kết quả luận văn) hoặc Sau Test |
@@ -51,6 +54,47 @@ Biểu đồ chuỗi thời gian tương tác giống TradingView:
 
 Màu thể hiện nhóm mô hình (kinh tế lượng = xanh thép, học sâu = xanh rêu, hybrid = cam đất). Trong cùng một nhóm, các mô hình được phân biệt bằng kiểu nét.
 
+### Trang Dự báo lịch sử và Quản trị rủi ro: tập Test và sau Test
+
+Ý tưởng cốt lõi: **mô hình T+1 tính ra sigma, rồi sigma được đưa vào công thức VaR để ra ngưỡng.** Hai trang này áp dụng đúng quy trình đó cho mọi phiên đã qua, từ đầu tập Test đến phiên mới nhất, nên mỗi điểm là một dự báo ngoài mẫu thật. Dự báo chỉ dùng thông tin đến phiên liền trước, rồi được so với kết quả thực tế của phiên.
+
+| Giai đoạn | Phiên | Số liệu lấy từ đâu |
+|---|---|---|
+| **Tập Test** (luận văn) | 14/06/2024 – 31/12/2025, 390 phiên | `results/test_predictions.csv`, giữ nguyên. Đây là kết quả của luận văn |
+| **Sau Test** | 05/01/2026 – phiên mới nhất (tăng thêm mỗi ngày giao dịch) | Tính lúc build cho từng phiên trong `data/updates/`:<ul><li>sigma từ bộ mô hình đã lưu (`PredictionEngine.replay`, không huấn luyện lại);</li><li>`Actual_Return` = lợi suất log của phiên;</li><li>`Sigma_Target` = k · sigma_GK;</li><li>`rolling_mean` (μ) = trung bình 60 lợi suất trước đó.</li></ul>Mọi cột được tính đúng như các dòng Test đã lưu. μ cũng chính là μ mà trang T+1 dùng |
+
+Cách dùng:
+- **Dự báo lịch sử**:
+  - Nút **Cửa sổ** chọn khoảng xem: *Toàn bộ* (đầu Test → mới nhất), *Tập Test*, *Sau Test*, *6 tháng cuối*, *3 tháng cuối*. Cũng có thể tự nhập ngày.
+  - Bảng MSE/MAE tính theo cửa sổ đang chọn.
+  - Mũi tên "Sau Test" trên biểu đồ đánh dấu phiên đầu tiên ngoài tập Test.
+- **Quản trị rủi ro**:
+  - Nút **Giai đoạn backtest** chọn giai đoạn: *Toàn bộ* (mặc định), *Tập Test* hoặc *Sau Test*. *Tập Test* cho đúng kết quả luận văn; dùng chế độ này khi trích dẫn.
+  - Số vi phạm, kiểm định Kupiec / Christoffersen, bảng so sánh 8 mô hình và file CSV đều tính theo giai đoạn đang chọn.
+  - Tab Hybrid chọn được mọi phiên.
+  - Bấm một ngày trên biểu đồ VaR để xem mô phỏng Lãi/Lỗ của phiên đó.
+  - Zoom chỉ đổi vùng hiển thị, không đổi kết quả kiểm định.
+- **Các trang không đổi:** *Đánh giá mô hình*, hành trình phiên ở *Phương pháp* và trợ lý vẫn dùng tập Test của luận văn.
+- **Phiên kế tiếp:** VaR cho phiên kế tiếp (chưa giao dịch) nằm ở trang **Dự báo T+1**.
+
+API: `GET /api/historical` trả thêm `test_start`, `test_end`, `live_start`, `data_end`, `test_sessions`, `live_sessions`. `GET /api/risk` và `GET /api/risk/export` nhận `period=all|test|live` (mặc định `all`).
+
+### Ảnh chụp màn hình
+
+<details>
+<summary>Cả 8 trang (bấm để mở)</summary>
+
+| | |
+|---|---|
+| ![Tổng quan](docs/screenshots/01_overview.png) | ![Thị trường](docs/screenshots/02_market.png) |
+| ![Phương pháp](docs/screenshots/03_methodology.png) | ![Dự báo T+1](docs/screenshots/04_forecast.png) |
+| ![Dự báo lịch sử](docs/screenshots/05_historical.png) | ![Quản trị rủi ro](docs/screenshots/06_risk.png) |
+| ![Đánh giá mô hình](docs/screenshots/07_evaluation.png) | ![Trợ lý AI](docs/screenshots/08_assistant.png) |
+
+</details>
+
+Chụp lại bằng `scripts/screenshots.py` (xem [Chạy trên máy](#chạy-trên-máy)).
+
 ## Phương pháp
 
 | Hạng mục | Giá trị |
@@ -61,13 +105,64 @@ Màu thể hiện nhóm mô hình (kinh tế lượng = xanh thép, học sâu =
 | Mô hình | GARCH, APARCH, FIAPARCH · LSTM, GRU · GRU-GARCH, GRU-APARCH, GRU-FIAPARCH |
 | Hybrid | `sigma = max(sigma_baseline + λ · residual_GRU, sigma_min)`, λ chọn trên Validation (λ = 1 cho cả ba) |
 | VaR | `q = μ + Φ⁻¹(α) · σ̂` (μ = trung bình 60 lợi suất log gần nhất); `VaR = V · max(0, −(e^q − 1))` |
-| Chia dữ liệu | Train ≤ 16/11/2022 · Validation ≤ 13/06/2024 · Test ≤ 31/12/2025 (390 phiên) |
+| Chia dữ liệu | Train 25/05/2010 – 16/11/2022 (3.119) · Validation – 13/06/2024 (390) · Test – 31/12/2025 (390). Theo thời gian, không xáo trộn |
+
+## Huấn luyện (notebook luận văn)
+
+![Hành trình của một phiên: hiệu ứng ở trang Phương pháp](docs/screenshots/methodology_journey.gif)
+
+*Trình phát "Hành trình của một phiên" ở trang Phương pháp, phiên 31/12/2025: dữ liệu phiên → cửa sổ đặc trưng → huấn luyện (minh hoạ) → suy luận 8 mô hình → so với thực tế → VaR.*
+
+Việc huấn luyện được làm **một lần**, trong notebook nghiên cứu `Volatility_Final.ipynb` (TensorFlow/Keras, seed 42). Notebook không nằm trong repo này, và ứng dụng không bao giờ huấn luyện. Web chỉ nạp các kết quả đã lưu trong `models/`. Keras 3 chạy backend torch tái tạo đúng 390 dự báo Test với sai số ≤ 1e-7 (xem [MLOps](#mlops-giữ-số-liệu-luận-văn-luôn-đúng)).
+
+| # | Bước | Chi tiết |
+|---|---|---|
+| 1 | Mẫu dữ liệu | Mỗi mẫu là 60 phiên **trước** phiên mục tiêu × 8 đặc trưng; đặc trưng được lùi một phiên. Nhãn là `sigma_target` của phiên đó. Phiên chưa đủ cửa sổ (giai đoạn khởi tạo chỉ báo) bị loại |
+| 2 | Chia tập | Theo thời gian 80 % / 10 % / 10 %, không xáo trộn: Train 3.119 (25/05/2010 – 16/11/2022), Validation 390 (17/11/2022 – 13/06/2024), Test 390 (14/06/2024 – 31/12/2025) |
+| 3 | Thang biến mục tiêu | Hệ số Fiszeder `k = √mean(r²) / √mean(sigma_GK²)` trên Train = **1,119741**, nên `sigma_target = k · sigma_GK` |
+| 4 | GARCH(1,1), APARCH(1,1,1) | Thư viện `arch`: trung bình hằng số, sai số chuẩn, MLE trên lợi suất Train (đơn vị %), tối đa 600 vòng lặp, bắt buộc hội tụ. Sau đó cố định tham số và chạy trên toàn chuỗi để ra sigma một bước trước |
+| 5 | FIAPARCH(1,d,1) | Tự viết Gaussian MLE cho (ω, β, φ, d, γ, δ), 252 lag khi ước lượng, 2 điểm xuất phát (cả hai hội tụ về cùng một giá trị loss). Miền tham số: d ∈ [0,05; 0,90], δ ∈ [0,8; 3], γ ∈ [−0,8; 0,8]. Khi triển khai giữ số lag hữu hạn đã lưu (3.991) |
+| 6 | Chuẩn hoá | `StandardScaler` fit trên các cửa sổ đặc trưng của Train. Nhãn của mô hình học sâu được chia cho sigma trung bình trên Train (0,010036) |
+| 7 | LSTM, GRU | Kiến trúc: `Input(60, 8) → LSTM/GRU(64, dropout 0,2) → Dense(32, ReLU) → Dropout(0,2) → Dense(1)`. Huấn luyện: Adam (lr 1e-3), loss MSE, batch 32, tối đa 50 epoch, không xáo trộn, EarlyStopping (val_loss, patience 10, khôi phục trọng số tốt nhất), ReduceLROnPlateau (×0,5, patience 3, min 1e-5). Epoch tốt nhất: LSTM 28, GRU 19 |
+| 8 | GRU dự báo phần dư (Hybrid) | Phần dư = `sigma_target − sigma_baseline` (GARCH, APARCH hoặc FIAPARCH), chuẩn hoá z-score bằng trung bình và độ lệch chuẩn của Train. Huấn luyện cùng kiến trúc GRU trên phần dư này, EarlyStopping patience 10; epoch tốt nhất là 3 cho cả ba |
+| 9 | λ (Validation) | Lưới 0 → 1, bước 0,02 (51 giá trị). Với mỗi hybrid, chọn λ cho MSE Validation nhỏ nhất của `max(sigma_baseline + λ · residual, sigma_min)`. Kết quả: **λ = 1** cho cả ba. MSE Validation 1,46–1,49e-05, so với 1,87–3,06e-05 khi chỉ dùng baseline |
+| 10 | Test | Mọi thứ ở trên được khoá lại. MSE/MAE, backtest VaR và kiểm định DM chỉ tính một lần trên 390 phiên Test ([Kết quả chính](#kết-quả-chính)) |
+
+Các artifact đã lưu mà ứng dụng dùng:
+
+| File | Bước |
+|---|---|
+| `models/model_config.json` | đặc trưng, lookback, `k`, thang nhãn, `min_sigma`, mốc chia tập, số lag FIAPARCH (2–6) |
+| `models/econometric_params.csv` | tham số GARCH / APARCH / FIAPARCH (4–5) |
+| `models/feature_scaler.pkl` | StandardScaler (6) |
+| `models/LSTM.keras`, `models/GRU.keras` | mô hình học sâu (7) |
+| `models/GRU_GARCH.keras`, `GRU_APARCH.keras`, `GRU_FIAPARCH.keras`, `models/residual_params.csv` | GRU dự báo phần dư và trung bình/độ lệch chuẩn Train (8) |
+| `models/lambda_params.csv` | λ và MSE Validation (9) |
+| `results/*.csv` | dự báo Test, sai số, backtest VaR, kiểm định DM (10) |
+
+<details>
+<summary>6 bước của hiệu ứng, từng bước một</summary>
+
+| | |
+|---|---|
+| ![1 · Dữ liệu phiên](docs/screenshots/journey_1.png) | ![2 · Cửa sổ đặc trưng](docs/screenshots/journey_2.png) |
+| ![3 · Huấn luyện (minh hoạ)](docs/screenshots/journey_3.png) | ![4 · Suy luận 8 mô hình](docs/screenshots/journey_4.png) |
+| ![5 · So với thực tế](docs/screenshots/journey_5.png) | ![6 · VaR và backtest](docs/screenshots/journey_6.png) |
+
+1. **Dữ liệu phiên**: nến OHLC và giá đóng cửa phiên trước → phương sai Garman–Klass → `sigma_target`.
+2. **Cửa sổ đặc trưng**: cửa sổ 60 × 8, tô màu theo độ lệch so với trung bình Train.
+3. **Huấn luyện (minh hoạ)**: Train → Validation (chọn λ) → Test, kèm λ đã lưu.
+4. **Suy luận 8 mô hình**: ba nhóm mô hình; hybrid = baseline + λ × phần dư.
+5. **So với thực tế**: 8 dự báo đặt cạnh `sigma_target` thực tế.
+6. **VaR và backtest**: ngưỡng VaR 95 % / 99 % và phiên đó có vi phạm hay không.
+
+![Quy trình ở trang Phương pháp](docs/screenshots/methodology_pipeline.png)
+
+</details>
 
 ## Kết quả chính
 
-Tập Test, 390 phiên; đọc từ `results/`.
-
-Trang Dự báo lịch sử và Quản trị rủi ro được nối tiếp sau tập Test: với mỗi phiên sau 31/12/2025 trong `data/updates/`, bộ mô hình đã lưu cho sigma dự báo từ thông tin đến phiên liền trước (`PredictionEngine.replay`, không huấn luyện lại). `Actual_Return`, `Sigma_Target` và `rolling_mean` (trung bình 60 lợi suất trước đó) được tính đúng như các dòng Test đã lưu. Bản thân các dòng Test vẫn là `results/test_predictions.csv`, không đổi; trang Đánh giá mô hình vẫn giữ tập Test của luận văn.
+Tập Test của luận văn, 390 phiên; đọc từ `results/`. Ở trang Quản trị rủi ro, chọn **Tập Test** để xem đúng các số này. *Toàn bộ* và *Sau Test* có thêm các phiên sau Test ([chi tiết](#trang-dự-báo-lịch-sử-và-quản-trị-rủi-ro-tập-test-và-sau-test)).
 
 | Mô hình | MSE | MAE | Vi phạm VaR 99% (kỳ vọng 3,9) | Vi phạm VaR 95% (kỳ vọng 19,5) |
 |---|---|---|---|---|
@@ -192,7 +287,7 @@ Thời gian thường gặp: khoảng 3 phút khi dùng lại được dự báo
 
 ### Pipeline 3: CI (kiểm thử)
 
-Cài môi trường đã ghim phiên bản (torch bản CPU), rồi chạy `scripts/verify.py` (mọi kiểm tra) và `pytest` (61 test: kiểm tra sai số, mọi endpoint API, bộ cập nhật giá, làm mới dữ liệu, hành trình phiên). CI chỉ báo kết quả, không tự chặn việc publish; chính bước kiểm tra sai số cũng chạy lại trong *Site*.
+Cài môi trường đã ghim phiên bản (torch bản CPU), rồi chạy `scripts/verify.py` (mọi kiểm tra) và `pytest` (62 test: kiểm tra sai số, mọi endpoint API kể cả các giai đoạn Test / sau Test, bộ cập nhật giá, làm mới dữ liệu, hành trình phiên). CI chỉ báo kết quả, không tự chặn việc publish; chính bước kiểm tra sai số cũng chạy lại trong *Site*.
 
 ### Pipeline 4: Deploy (Docker image)
 
@@ -271,6 +366,7 @@ Các lệnh khác:
 .\.venv\Scripts\python.exe scripts\update_prices.py           # lấy phiên mới ngay
 .\.venv\Scripts\python.exe scripts\build_static.py --out site # dựng web tĩnh
 .\.venv\Scripts\python.exe scripts\check_static.py --site site # kiểm tra đối chiếu (cần Playwright + Edge/Chrome)
+.\.venv\Scripts\python.exe scripts\screenshots.py            # ảnh cho README; cần server đang chạy (Playwright, Pillow cho GIF)
 docker run -p 7860:7860 ghcr.io/tuanpham2004/vnindex:latest    # chạy bản đầy đủ từ image đã publish
 ```
 
@@ -305,6 +401,7 @@ data/updates/             các phiên được Update prices bổ sung
 models/  results/         artifact luận văn cố định (chỉ đọc)
 scripts/                  verify, update_prices, build_static, check_static, screenshots
 tests/                    pytest: kiểm tra sai số, API, bộ cập nhật giá
+docs/screenshots/         ảnh cho README: 8 trang, hiệu ứng trang Phương pháp (GIF + 6 bước)
 worker/                   Cloudflare Worker (chuyển tiếp cập nhật + trợ lý Workers AI)
 .github/workflows/        CI, Update prices, Site, Deploy
 Dockerfile                image của bản đầy đủ
@@ -317,6 +414,7 @@ Dockerfile                image của bản đầy đủ
 - Hệ thống dự báo độ lớn biến động, không dự báo chiều tăng/giảm và không đưa ra tín hiệu mua bán.
 - Phiên mới lấy từ một nguồn công khai không chính thức và được quy đổi theo quy ước của dữ liệu nghiên cứu (xem trên).
 - Trợ lý AI là tính năng **Beta**: câu trả lời có thể chưa chính xác, hãy đối chiếu với các trang số liệu.
+- Các phiên sau Test được dự báo bằng mô hình đã khoá từ cuối 2025. Độ chính xác có thể giảm khi thị trường thay đổi, và hệ thống không tự huấn luyện lại.
 - Kết quả trên tập Test lịch sử không bảo đảm hiệu quả trong tương lai. "Không bác bỏ H0" không có nghĩa là H0 đúng.
 - Đây là nguyên mẫu nghiên cứu, không phải khuyến nghị đầu tư.
 
