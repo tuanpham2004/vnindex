@@ -76,11 +76,16 @@ def cases(meta, forecast_dates, test_dates):
     reqs += [("GET", f"/api/market?range={r}", None) for r in ("1y", "3y", "all")]
     reqs += [("GET", "/api/historical", None),
              ("GET", "/api/historical?models=GRU,GARCH&start=2025-01-01&end=2025-03-31", None),
-             ("GET", "/api/historical?models=LSTM&start=2024-12-15", None)]
+             ("GET", "/api/historical?models=LSTM&start=2024-12-15", None),
+             ("GET", f"/api/historical?start={meta['splits']['test_start']}&end={meta['splits']['test_end']}", None),
+             ("GET", "/api/historical?models=GRU-FIAPARCH,FIAPARCH&start=2025-12-01", None)]
     for m in MODELS:
         for c in (95, 99):
             for cap in (0, 123456789, 100000000):
                 reqs.append(("GET", f"/api/risk?model={m}&confidence={c}&capital={cap}", None))
+            for period in ("all", "test", "live"):
+                reqs.append(("GET", f"/api/risk?model={m}&confidence={c}&capital=250000000&period={period}", None))
+    reqs.append(("GET", "/api/risk?period=xyz", None))
     for h in ("GRU-APARCH", "GRU-GARCH", "GRU-FIAPARCH"):
         for d in ("", test_dates[0], test_dates[len(test_dates) // 2], test_dates[-1]):
             reqs.append(("GET", f"/api/risk/hybrid?hybrid={h}" + (f"&date={d}" if d else ""), None))

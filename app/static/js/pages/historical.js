@@ -8,6 +8,8 @@ document.addEventListener("alpine:init", () => {
     end: "",
     bounds: ["", ""],
 
+    get liveCount() { return this.res ? this.res.live_sessions : 0; },
+
     get minMae() { return this.res ? Math.min(...this.res.errors.map((r) => r.MAE)) : null; },
 
     async init() { await this.load(); },
@@ -15,7 +17,11 @@ document.addEventListener("alpine:init", () => {
     setPreset(p) {
       this.preset = p;
       if (p === "all") { this.start = ""; this.end = ""; }
-      else {
+      else if (p === "test") { this.start = this.res.test_start; this.end = this.res.test_end; }
+      else if (p === "live") {
+        if (!this.res.live_start) { VR.toast("Chưa có phiên nào sau tập Test.", "info"); this.preset = "all"; return; }
+        this.start = this.res.live_start; this.end = this.res.data_end;
+      } else {
         const end = new Date(this.bounds[1] + "T00:00:00");
         end.setMonth(end.getMonth() - (p === "6m" ? 6 : 3));
         this.start = end.toISOString().slice(0, 10);
@@ -41,7 +47,7 @@ document.addEventListener("alpine:init", () => {
       try {
         const res = await VR.api.get("/api/historical?" + q.toString());
         this.res = res;
-        this.bounds = [res.test_start, res.test_end];
+        this.bounds = [res.data_start, res.data_end];
         this.start = res.start;
         this.end = res.end;
         this.$nextTick(() => this.draw());
@@ -51,9 +57,13 @@ document.addEventListener("alpine:init", () => {
     draw() {
       if (histChart) histChart.destroy();
       const rows = this.res.rows;
+      // Arrow on the first session after the thesis Test set (when it is inside the window).
+      const live = this.res.live_start;
+      const markers = live && rows.some((r) => r.Date === live)
+        ? [{ time: live, position: "aboveBar", color: "#1D1C1A", shape: "arrowDown", text: "Sau Test" }] : [];
       histChart = VRTV.create(this.$refs.chart, {
-        format: "pct", digits: 2, height: 440, ranges: true, initialMonths: 3, title: "Sigma dự báo và Sigma_Target trên tập Test", filename: "du-bao-lich-su",
-        series: [VRTV.modelSeries(rows, "Sigma_Target", { name: "Sigma_Target", width: 1.6, color: "rgba(29,28,26,.5)" })]
+        format: "pct", digits: 2, height: 440, ranges: true, initialMonths: 3, title: "Sigma dự báo và Sigma_Target", filename: "du-bao-lich-su",
+        series: [VRTV.modelSeries(rows, "Sigma_Target", { name: "Sigma_Target", width: 1.6, color: "rgba(29,28,26,.5)", markers })]
           .concat(this.res.models.map((m) => VRTV.modelSeries(rows, m))),
       });
     },

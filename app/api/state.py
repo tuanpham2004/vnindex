@@ -151,5 +151,11 @@ class EngineState:
                 self._cache.popitem(last=False)
         return result
 
+    def replay(self, history, dates):
+        """One-step-ahead sigma for each session in `dates` (thesis `PredictionEngine.replay`, causal)."""
+        engine = self.engine
+        with self._predict_lock:
+            return engine.replay(history, dates)
+
 
 state = EngineState()

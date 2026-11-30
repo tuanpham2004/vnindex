@@ -170,6 +170,7 @@ html.nav-collapsed .sidebar { overflow: visible; }
   border: 0; background: transparent; font: inherit; font-size: .84rem; padding: 5px 13px; border-radius: 4px; color: var(--text-2); cursor: pointer; font-weight: 500;
 }
 .segmented button.on { background: var(--surface); color: var(--text); box-shadow: 0 1px 2px rgba(15,23,42,.1); }
+.segmented button:disabled { opacity: .45; cursor: not-allowed; }
 
 /* ---------- forms ---------- */
 .field { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
@@ -181,6 +182,7 @@ html.nav-collapsed .sidebar { overflow: visible; }
 .input:focus, select.input:focus, .btn:focus-visible, .segmented button:focus-visible, textarea:focus { outline: 2px solid var(--border); border-color: var(--ink); outline-offset: 0; }
 .input.num { text-align: right; }
 .form-row { display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); align-items: end; }
+.form-row.window-row { grid-template-columns: auto 1fr 1fr; }
 
 /* ---------- cards & grid ---------- */
 .grid { display: grid; gap: 24px; }
@@ -543,6 +545,8 @@ table.data tbody tr { cursor: pointer; }
   .hero { padding: 18px; }
   .hero h1 { font-size: 1.7rem; }
   .segmented { flex-wrap: wrap; }
+  .form-row.window-row { grid-template-columns: 1fr 1fr; }
+  .form-row.window-row > .field:first-child { grid-column: 1 / -1; }
   .segmented button { padding: 5px 9px; }
   .fc-bar { padding: 12px; gap: 10px; }
   .fc-bar .field { flex: 1 1 100%; }

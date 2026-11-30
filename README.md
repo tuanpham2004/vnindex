@@ -38,8 +38,8 @@ The UI is in Vietnamese. Data: research set 04/01/2010 – 31/12/2025, plus new 
 | **Thị trường** | VN-Index price, volume, log-returns and the volatility proxy. Four charts with synced crosshair and time range |
 | **Phương pháp** | Animated pipeline. **"Hành trình của một phiên"** plays one real Test session end to end: candle → Garman–Klass target → 60×8 feature window → models → comparison with the actual value → VaR and violation. The training step is labelled as a schematic |
 | **Dự báo T+1** | Linked dashboard for the next session: 8-model comparison, forecasts at the last 60 cutoffs, hybrid decomposition, VaR simulator and detail table. Selecting a model highlights it in every panel; clicking a date shows the whole page at that cutoff; any panel can be expanded |
-| **Dự báo lịch sử** | Test-period forecasts against `Sigma_Target`, with windowed MSE/MAE. Opens on the last 3 months; zoom out for the full period |
-| **Quản trị rủi ro** | VaR 95%/99% with violations, Binomial/Kupiec/Christoffersen tests, a single-session simulator, CSV export and the hybrid breakdown |
+| **Dự báo lịch sử** | One-step-ahead forecasts against `Sigma_Target` from the start of Test to the latest session (thesis Test set plus the sessions after it), with windowed MSE/MAE and presets All / Test / After Test. Opens on the last 3 months |
+| **Quản trị rủi ro** | VaR 95%/99% with violations, Binomial/Kupiec/Christoffersen tests, a single-session simulator, CSV export and the hybrid breakdown. Backtest period: All (default), Test (the thesis results) or After Test |
 | **Đánh giá mô hình** | MSE/MAE (Validation, Test), saved VaR backtests, one-sided Diebold–Mariano tests with Holm correction |
 | **Trợ lý AI** `BETA` | Vietnamese Q&A. Offline mode is deterministic; the Beta AI mode explains the same numbers in natural language ([details](#ai-assistant-beta)) |
 
@@ -66,6 +66,8 @@ Colours encode the model family (econometric = steel blue, deep learning = green
 ## Key results
 
 Test set, 390 sessions; read from `results/`.
+
+The Historical and Risk pages continue past the Test set: for every session after 2025-12-31 in `data/updates/`, the saved models give the sigma forecast from information up to the previous session (`PredictionEngine.replay`, no retraining). `Actual_Return`, `Sigma_Target` and `rolling_mean` (mean of the previous 60 returns) are built exactly as the stored Test rows. The Test rows themselves are `results/test_predictions.csv`, unchanged, and the Evaluation page stays on the thesis Test set.
 
 | Model | MSE | MAE | VaR 99% hits (exp. 3.9) | VaR 95% hits (exp. 19.5) |
 |---|---|---|---|---|
@@ -177,8 +179,8 @@ Permissions: `contents: write` (commit), `actions: write` (start other workflows
 |---|---|---|
 | **worker** · Deploy update relay | Writes `REPO` and `ALLOWED_ORIGIN` into `worker/wrangler.toml`, deploys with wrangler, and uploads `DISPATCH_TOKEN` as a Worker secret. Outputs the Worker URL (or the `WORKER_URL` variable) | wrangler error (skipped if `CLOUDFLARE_API_TOKEN` is missing) |
 | **build** · Regression gate | `scripts/verify.py --models --risk`: replays the 390 Test sessions (≤ 1e-7) and recomputes the VaR backtests | any mismatch |
-| **build** · Build site | `scripts/build_static.py`. Starts the FastAPI app in-process and saves its API responses as JSON: meta, overview, market, historical, evaluation, risk (8 models × 2 levels), hybrid, assistant data, session journeys, and T+1 for every cutoff. Cutoff forecasts are reused from the live site's `forecast.json` when the fingerprint matches, so only new days are computed. It then renders the 8 pages with `base=/vnindex` and copies the static assets | any API error |
-| **build** · Parity gate | `scripts/check_static.py`: serves the built site, opens it in headless Chrome and compares 198 requests with the FastAPI app | any difference |
+| **build** · Build site | `scripts/build_static.py`. Starts the FastAPI app in-process and saves its API responses as JSON: meta, overview, market, historical, evaluation, risk (8 models × 2 levels × period all/test/live), hybrid, assistant data, session journeys, and T+1 for every cutoff. Cutoff forecasts are reused from the live site's `forecast.json` when the fingerprint matches, so only new days are computed. It then renders the 8 pages with `base=/vnindex` and copies the static assets | any API error |
+| **build** · Parity gate | `scripts/check_static.py`: serves the built site, opens it in headless Chrome and compares 249 requests with the FastAPI app | any difference |
 | **build** · Upload artifact | `actions/upload-pages-artifact` | — |
 | **deploy** · Publish | `actions/deploy-pages` to the `github-pages` environment | Pages not enabled |
 
@@ -231,7 +233,7 @@ The models are **frozen artifacts**: `models/` holds the 5 Keras networks, the s
    - recomputes the VaR backtests, which must match `results/var_backtest.csv`;
    - checks the data contract and runs the reference assistant questions.
 2. **Pinned environment:** `requirements.txt` pins numpy, pandas, scipy, scikit-learn 1.6.1, keras 3.13.2 and torch 2.15.0 (the versions the artifacts were saved with).
-3. **Parity gate** (`scripts/check_static.py`): opens the built static site in a real browser and compares **198 requests** with the FastAPI app. These cover forecasts at many cutoffs, risk for every model × confidence at several capitals, hybrid, historical windows, VaR, the session journeys and the assistant's answers. The page is not published if anything differs.
+3. **Parity gate** (`scripts/check_static.py`): opens the built static site in a real browser and compares **249 requests** with the FastAPI app. These cover forecasts at many cutoffs, risk for every model × confidence at several capitals, hybrid, historical windows, VaR, the session journeys and the assistant's answers. The page is not published if anything differs.
 4. **Data validation before use:**
    - new sessions must overlap the stored data exactly;
    - they must pass the thesis' own validation;

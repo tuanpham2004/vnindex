@@ -4,6 +4,7 @@ document.addEventListener("alpine:init", () => {
     tab: VR.storageGet("vnrisk.risk.tab", "var"),
     model: "GRU-FIAPARCH",
     confidence: 99,
+    period: "all",
     capital: 100000000,
     capitalText: VR.fmt.int(100000000),
     res: null,
@@ -21,7 +22,17 @@ document.addEventListener("alpine:init", () => {
       if (!this.res) return null;
       return this.res.comparison.reduce((a, b) => (Math.abs(b.Hit_Rate - this.res.alpha) < Math.abs(a.Hit_Rate - this.res.alpha) ? b : a)).Model;
     },
-    get exportUrl() { return `/api/risk/export?model=${encodeURIComponent(this.model)}&confidence=${this.confidence}&capital=${this.capital}`; },
+    get exportUrl() { return `/api/risk/export?model=${encodeURIComponent(this.model)}&confidence=${this.confidence}&capital=${this.capital}&period=${this.period}`; },
+    get periodText() {
+      if (!this.res) return "";
+      return { all: "Toàn bộ giai đoạn", test: "Tập Test", live: "Sau Test" }[this.res.scope];
+    },
+
+    setPeriod(p) {
+      if (p === "live" && this.res && !this.res.live_sessions) { VR.toast("Chưa có phiên nào sau tập Test.", "info"); return; }
+      this.period = p;
+      this.load();
+    },
 
     exportCsv(e) {
       if (!(window.VNRISK && window.VNRISK.static) || !this.res) return; // server: normal download link
@@ -32,7 +43,7 @@ document.addEventListener("alpine:init", () => {
       const blob = new Blob(["\ufeff" + lines.join("\n") + "\n"], { type: "text/csv;charset=utf-8" });
       const a = document.createElement("a");
       a.href = URL.createObjectURL(blob);
-      a.download = `var_${this.model}_${this.confidence}.csv`;
+      a.download = `var_${this.model}_${this.confidence}${this.period === "all" ? "" : "_" + this.period}.csv`;
       a.click();
       setTimeout(() => URL.revokeObjectURL(a.href), 1000);
     },
@@ -58,7 +69,7 @@ document.addEventListener("alpine:init", () => {
 
     async load() {
       try {
-        const res = await VR.api.get(`/api/risk?model=${encodeURIComponent(this.model)}&confidence=${this.confidence}&capital=${this.capital}`);
+        const res = await VR.api.get(`/api/risk?model=${encodeURIComponent(this.model)}&confidence=${this.confidence}&capital=${this.capital}&period=${this.period}`);
         this.res = res;
         this.dates = res.series.map((r) => r.Date);
         if (!this.sessionDate || !this.dates.includes(this.sessionDate)) this.sessionDate = this.dates[this.dates.length - 1];
@@ -86,6 +97,11 @@ document.addEventListener("alpine:init", () => {
       const rows = this.res.series;
       if (riskCharts.var) riskCharts.var.destroy();
       const markers = rows.filter((r) => r.Violation).map((r) => ({ time: r.Date, position: "inBar", color: "#B23A2E", shape: "circle", size: 0.9 }));
+      const live = this.res.live_start;
+      if (this.res.scope === "all" && live && rows.some((r) => r.Date === live)) {
+        markers.push({ time: live, position: "aboveBar", color: "#1D1C1A", shape: "arrowDown", text: "Sau Test" });
+        markers.sort((a, b) => (a.time < b.time ? -1 : a.time > b.time ? 1 : 0));
+      }
       riskCharts.var = VRTV.create(this.$refs.varChart, {
         format: "pct", digits: 2, height: 400, ranges: true, initialMonths: 6, baseline: 0, title: "Lợi suất thực tế và ngưỡng VaR", filename: `var-${this.model}-${this.confidence}`,
         onClick: (t) => { if (this.dates.includes(t)) this.sessionDate = t; },
@@ -139,7 +155,7 @@ document.addEventListener("alpine:init", () => {
       if (riskCharts.hy) riskCharts.hy.destroy();
       riskCharts.hy = VRTV.create(this.$refs.hybridSeries, {
         format: "pct", digits: 2, height: 300, ranges: true, initialMonths: 6, title: "Sigma_Target, baseline và hybrid", filename: `hybrid-${h.hybrid}`,
-        onClick: (t) => { if (this.dates.includes(t)) { this.hybridDate = t; this.loadHybrid(); } },
+        onClick: (t) => { if (h.dates.includes(t)) { this.hybridDate = t; this.loadHybrid(); } },
         series: [
           VRTV.modelSeries(rows, "Sigma_Target", { width: 2.2, color: "rgba(29,28,26,.7)" }),
           VRTV.modelSeries(rows, h.baseline_model, { style: 0, width: 1.5 }),

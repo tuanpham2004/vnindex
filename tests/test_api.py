@@ -82,10 +82,13 @@ def test_market_bad_range(client):
 
 def test_historical(client):
     body = strict_json(client.get("/api/historical"))
-    assert len(body["rows"]) == 390
+    assert body["test_sessions"] == 390 and body["test_end"] == "2025-12-31"
+    assert len(body["rows"]) == 390 + body["live_sessions"] and body["end"] == body["data_end"]
     assert body["models"] == MODELS
+    test = strict_json(client.get(f"/api/historical?start={body['test_start']}&end={body['test_end']}"))
+    assert len(test["rows"]) == 390
     saved = pd.read_csv(ROOT / "results/model_scores.csv").query("Set == 'Test'").set_index("Model")
-    for row in body["errors"]:
+    for row in test["errors"]:
         assert np.isclose(row["MSE"], saved.loc[row["Model"], "MSE"], rtol=1e-6)
     window = strict_json(client.get("/api/historical?models=GRU,GARCH&start=2025-01-01&end=2025-03-31"))
     assert window["models"] == ["GRU", "GARCH"] and 0 < len(window["rows"]) < 390
@@ -101,10 +104,10 @@ def test_evaluation(client):
 @pytest.mark.parametrize("model", MODELS)
 @pytest.mark.parametrize("confidence", [95, 99])
 def test_risk_every_model(client, model, confidence):
-    r = client.get(f"/api/risk?model={model}&confidence={confidence}&capital=100000000")
+    r = client.get(f"/api/risk?model={model}&confidence={confidence}&capital=100000000&period=test")
     assert r.status_code == 200
     body = strict_json(r)
-    assert len(body["series"]) == 390 and len(body["comparison"]) == 8
+    assert len(body["series"]) == 390 and len(body["comparison"]) == 8 and body["scope"] == "test"
     expected = pd.read_csv(ROOT / "results/var_backtest.csv")
     alpha = (100 - confidence) / 100
     saved = expected.loc[(expected.Model == model) & np.isclose(expected.alpha, alpha)].iloc[0]
@@ -114,7 +117,7 @@ def test_risk_every_model(client, model, confidence):
 
 def test_risk_nan_pvalues_serialize_as_null(client):
     """Independence/CC p-values are NaN when hits < 5; they must arrive as null, not break JSON."""
-    body = strict_json(client.get("/api/risk?model=GARCH&confidence=99"))
+    body = strict_json(client.get("/api/risk?model=GARCH&confidence=99&period=test"))
     df = pd.read_csv(ROOT / "results/test_predictions.csv")
     assert body["summary"]["N"] == len(df)
     # Force the rule on a short window through the service to prove the serializer handles it.
@@ -130,11 +133,33 @@ def test_risk_nan_pvalues_serialize_as_null(client):
 def test_risk_bad_params(client):
     assert client.get("/api/risk?model=XYZ").status_code == 422
     assert client.get("/api/risk?confidence=97").status_code == 422
+    assert client.get("/api/risk?period=xyz").status_code == 422
+
+
+def test_risk_periods(client):
+    """all = Test rows (thesis CSV, unchanged) followed by the sessions after Test, built the same way."""
+    whole = strict_json(client.get("/api/risk?model=GRU-FIAPARCH&confidence=95&capital=1"))
+    test = strict_json(client.get("/api/risk?model=GRU-FIAPARCH&confidence=95&capital=1&period=test"))
+    assert whole["scope"] == "all" and whole["summary"]["N"] == 390 + whole["live_sessions"]
+    assert whole["series"][:390] == test["series"]
+    if not whole["live_sessions"]:
+        assert client.get("/api/risk?period=live").status_code == 422
+        return
+    live = strict_json(client.get("/api/risk?model=GRU-FIAPARCH&confidence=95&capital=1&period=live"))
+    assert live["series"] == whole["series"][390:] and live["period"][0] == whole["live_start"] > whole["test_end"]
+    assert whole["summary"]["Hits"] == test["summary"]["Hits"] + live["summary"]["Hits"]
+    # The last session: sigma and rolling mean equal the T+1 forecast made at the previous session.
+    rows = whole["series"]
+    fc = strict_json(client.post("/api/forecast", data={"cutoff": rows[-2]["Date"]}))
+    sigma = next(r["Sigma"] for r in fc["rows"] if r["Model"] == "GRU-FIAPARCH")
+    assert np.isclose(rows[-1]["Sigma"], sigma, rtol=0, atol=1e-7)
+    assert np.isclose(rows[-1]["rolling_mean"], fc["mu"], rtol=0, atol=1e-15)
 
 
 def test_risk_hybrid(client):
     body = strict_json(client.get("/api/risk/hybrid?hybrid=GRU-FIAPARCH"))
-    assert body["date"] == "2025-12-31" and body["lambda"] == 1.0
+    assert body["date"] == body["data_end"] and body["lambda"] == 1.0
+    assert len(body["dates"]) == 390 + body["live_sessions"]
     assert np.isclose(body["baseline"] + body["correction"], body["value"])
     other = strict_json(client.get("/api/risk/hybrid?hybrid=GRU-GARCH&date=2025-01-02"))
     assert other["date"] == "2025-01-02"
@@ -142,7 +167,7 @@ def test_risk_hybrid(client):
 
 
 def test_risk_export(client):
-    r = client.get("/api/risk/export?model=GRU&confidence=95")
+    r = client.get("/api/risk/export?model=GRU&confidence=95&period=test")
     assert r.status_code == 200 and r.headers["content-type"].startswith("text/csv")
     assert r.content.startswith(b"\xef\xbb\xbf")
     assert len(r.content.decode("utf-8-sig").strip().splitlines()) == 391

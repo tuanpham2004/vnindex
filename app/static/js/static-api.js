@@ -61,6 +61,9 @@
     return { range, period: `${dmy(rows[0].Date)} – ${dmy(rows[rows.length - 1].Date)}`, rows };
   }
 
+  const BOUND_KEYS = ["test_start", "test_end", "data_start", "data_end", "live_start", "test_sessions", "live_sessions"];
+  const NO_LIVE = "Chưa có phiên nào sau tập Test. Bấm “Cập nhật giá mới nhất” để tải dữ liệu mới.";
+
   async function historical(q) {
     const src = await load("historical.json");
     const chosen = q.get("models") ? q.get("models").split(",").filter(Boolean) : MODELS.slice();
@@ -69,21 +72,22 @@
     const start = q.get("start"), end = q.get("end");
     if (start && !isoOk(start)) throw new ApiError(`Ngày bắt đầu không hợp lệ: ${start}`);
     if (end && !isoOk(end)) throw new ApiError(`Ngày kết thúc không hợp lệ: ${end}`);
-    const lo = start || src.test_start, hi = end || src.test_end;
-    if (lo > hi) throw new ApiError("Ngày bắt đầu phải trước ngày kết thúc.");
+    if (start && end && start > end) throw new ApiError("Ngày bắt đầu phải trước ngày kết thúc.");
+    const lo = start || src.data_start, hi = end || src.data_end;
     const view = src.rows.filter((r) => r.Date >= lo && r.Date <= hi);
-    if (!view.length) throw new ApiError("Không có phiên Test trong khoảng ngày đã chọn.");
+    if (!view.length) throw new ApiError("Không có phiên dự báo trong khoảng ngày đã chọn.");
     const errors = chosen.map((m) => {
       let se = 0, ae = 0;
       for (const r of view) { const e = r[m] - r.Sigma_Target; se += e * e; ae += Math.abs(e); }
       return { Model: m, MSE: se / view.length, MAE: ae / view.length, N: view.length };
     }).sort((a, b) => a.MSE - b.MSE);
-    return {
-      start: view[0].Date, end: view[view.length - 1].Date, test_start: src.test_start, test_end: src.test_end,
+    const bounds = {};
+    BOUND_KEYS.forEach((k) => { bounds[k] = src[k]; });
+    return Object.assign({ start: view[0].Date, end: view[view.length - 1].Date }, bounds, {
       models: chosen,
       rows: view.map((r) => { const o = { Date: r.Date, Sigma_Target: r.Sigma_Target }; chosen.forEach((m) => { o[m] = r[m]; }); return o; }),
       errors,
-    };
+    });
   }
 
   function confidenceOf(q) {
@@ -102,7 +106,11 @@
     if (!MODELS.includes(model)) throw new ApiError("Tham số không hợp lệ: model.");
     const conf = confidenceOf(q);
     const capital = capitalOf(q.get("capital"));
-    const res = clone(await load(`risk/${model}_${conf}.json`)); // built with capital = 1
+    const period = q.get("period") || "all";
+    if (!["all", "test", "live"].includes(period)) throw new ApiError("Tham số không hợp lệ: period.");
+    // {model}_{conf}.json = all sessions; _test / _live = one period (built with capital = 1).
+    if (period === "live" && !(await load(`risk/${model}_${conf}.json`)).live_sessions) throw new ApiError(NO_LIVE);
+    const res = clone(await load(`risk/${model}_${conf}${period === "all" ? "" : "_" + period}.json`));
     res.capital = capital;
     res.series.forEach((r) => { r.VaR_VND *= capital; r.Actual_Loss_VND *= capital; });
     return res;
@@ -117,10 +125,11 @@
     const date = q.get("date");
     if (date) {
       row = src.series.find((r) => r.Date === date);
-      if (!row) throw new ApiError("Ngày đã chọn không thuộc tập Test.");
+      if (!row) throw new ApiError("Ngày đã chọn không có dự báo (chỉ từ phiên đầu tập Test đến phiên mới nhất).");
     }
     return Object.assign({}, src, {
       date: row.Date, baseline: row[base], value: row[hybrid], correction: row[hybrid] - row[base], sigma_target: row.Sigma_Target,
+      row_period: src.live_start && row.Date >= src.live_start ? "live" : "test",
     });
   }
 

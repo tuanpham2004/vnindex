@@ -1,8 +1,10 @@
 """JSON endpoints under /api. Business logic lives in app.services; this layer only adapts I/O."""
+import hashlib
 import io
 import json
 import math
 import platform
+import threading
 from statistics import NormalDist
 from functools import lru_cache
 from importlib import metadata
@@ -105,6 +107,73 @@ def extended_market():
         _extended_cache.clear()
         _extended_cache[key] = frame
     return _extended_cache[key]
+
+
+PERIODS = {"all": "Toàn bộ", "test": "Tập Test", "live": "Sau Test"}
+_predictions_cache = {}
+_predictions_lock = threading.Lock()
+
+
+def predictions_frame():
+    """Out-of-sample forecasts up to the latest session.
+
+    Test rows are `results/test_predictions.csv` unchanged. Every session after the Test end that is in
+    data/updates gets the same columns, built exactly like the thesis notebook: sigma from the saved models
+    (`PredictionEngine.replay`, information up to the previous session), Actual_Return = r, Sigma_Target =
+    Fiszeder-scaled Garman–Klass sigma, rolling_mean = mean of the previous 60 returns (as stored for Test).
+    Column `Period` is "test" or "live".
+    """
+    test = test_frame()
+    history = state.history
+    digest = hashlib.sha256(pd.util.hash_pandas_object(history, index=True).values.tobytes()).hexdigest()
+    with _predictions_lock:
+        if digest in _predictions_cache:
+            return _predictions_cache[digest]
+        cols = ["Date", "Actual_Return", "Sigma_Target", "rolling_mean", *MODELS]
+        frame = test[cols].assign(Period="test")
+        new = history.index[history.index > test.Date.max()]
+        if len(new):
+            from app.services.prediction import make_features
+
+            f = make_features(history, model_config()["fiszeder_scale"])
+            sigma = state.replay(history, new)
+            extra = pd.DataFrame({
+                "Date": new,
+                "Actual_Return": f["r"].loc[new].to_numpy(dtype=float),
+                "Sigma_Target": f["sigma_target"].loc[new].to_numpy(dtype=float),
+                # Mean of the 60 returns before the session: matches the stored Test column to ~1e-18
+                # and equals the `mu` of the T+1 forecast made at the previous session.
+                "rolling_mean": f["r"].shift(1).rolling(60).mean().loc[new].to_numpy(dtype=float),
+            })
+            for m in MODELS:
+                extra[m] = sigma[m].to_numpy(dtype=float)
+            frame = pd.concat([frame, extra.assign(Period="live")], ignore_index=True)
+        _predictions_cache.clear()
+        _predictions_cache[digest] = frame
+        return frame
+
+
+def period_frame(period):
+    """Rows of `predictions_frame()` for one period key (all | test | live)."""
+    df = predictions_frame()
+    if period != "all":
+        df = df.loc[df.Period.eq(period)].reset_index(drop=True)
+    if df.empty:
+        raise ApiError("Chưa có phiên nào sau tập Test. Bấm “Cập nhật giá mới nhất” để tải dữ liệu mới.")
+    return df
+
+
+def period_info():
+    """Boundaries shared by the Historical and Risk pages."""
+    full = predictions_frame()
+    test = full.loc[full.Period.eq("test")]
+    live = full.loc[full.Period.eq("live")]
+    return {
+        "test_start": f"{test.Date.min():%Y-%m-%d}", "test_end": f"{test.Date.max():%Y-%m-%d}",
+        "data_start": f"{full.Date.min():%Y-%m-%d}", "data_end": f"{full.Date.max():%Y-%m-%d}",
+        "live_start": f"{live.Date.min():%Y-%m-%d}" if len(live) else None,
+        "test_sessions": int(len(test)), "live_sessions": int(len(live)),
+    }
 
 
 def min_sigma():
@@ -230,18 +299,20 @@ def market(range: str = Query("1y", pattern="^(1y|3y|all)$")):
 
 @router.get("/historical")
 def historical(models: str = "", start: str = "", end: str = ""):
-    df = data.predictions()
     chosen = [m for m in models.split(",") if m] if models else list(MODELS)
     unknown = [m for m in chosen if m not in MODELS]
     if unknown:
         raise ApiError(f"Mô hình không hợp lệ: {', '.join(unknown)}")
-    lo = parse_day(start, "Ngày bắt đầu") if start else df.Date.min()
-    hi = parse_day(end, "Ngày kết thúc") if end else df.Date.max()
-    if lo > hi:
+    lo = parse_day(start, "Ngày bắt đầu") if start else None
+    hi = parse_day(end, "Ngày kết thúc") if end else None
+    if lo is not None and hi is not None and lo > hi:
         raise ApiError("Ngày bắt đầu phải trước ngày kết thúc.")
+    df = predictions_frame()
+    lo = df.Date.min() if lo is None else lo
+    hi = df.Date.max() if hi is None else hi
     view = df.loc[df.Date.between(lo, hi)]
     if view.empty:
-        raise ApiError("Không có phiên Test trong khoảng ngày đã chọn.")
+        raise ApiError("Không có phiên dự báo trong khoảng ngày đã chọn.")
     errors = []
     for m in chosen:
         e = view[m] - view.Sigma_Target
@@ -249,7 +320,7 @@ def historical(models: str = "", start: str = "", end: str = ""):
     errors.sort(key=lambda r: r["MSE"])
     return {
         "start": f"{view.Date.min():%Y-%m-%d}", "end": f"{view.Date.max():%Y-%m-%d}",
-        "test_start": f"{df.Date.min():%Y-%m-%d}", "test_end": f"{df.Date.max():%Y-%m-%d}",
+        **period_info(),
         "models": chosen,
         "rows": records(view[["Date", "Sigma_Target", *chosen]]),
         "errors": errors,
@@ -272,10 +343,11 @@ def evaluation():
 
 
 @router.get("/risk")
-def risk(model: ModelName = "GRU-FIAPARCH", confidence: int = Query(99, ge=95, le=99), capital: float = Query(100_000_000, ge=0, le=1e15)):
+def risk(model: ModelName = "GRU-FIAPARCH", confidence: int = Query(99, ge=95, le=99), capital: float = Query(100_000_000, ge=0, le=1e15),
+         period: str = Query("all", pattern="^(all|test|live)$")):
     if confidence not in (95, 99):
         raise ApiError("Độ tin cậy chỉ nhận 95 hoặc 99.")
-    df = test_frame()
+    df = period_frame(period)
     alpha = (100 - confidence) / 100
     series = historical_var(df, model, alpha, min_sigma(), capital)
     comparison = compare_models(df, alpha, min_sigma())
@@ -285,6 +357,7 @@ def risk(model: ModelName = "GRU-FIAPARCH", confidence: int = Query(99, ge=95, l
     return {
         "model": model, "confidence": confidence, "alpha": alpha, "capital": capital,
         "period": [f"{df.Date.min():%Y-%m-%d}", f"{df.Date.max():%Y-%m-%d}"],
+        "scope": period, "scope_label": PERIODS[period], **period_info(),
         "summary": clean({k: (float(v) if isinstance(v, (int, float, np.number)) else v) for k, v in summary.items()}),
         "kupiec_decision": test_decision(summary["Kupiec_p"]),
         "decisions": decisions,
@@ -295,14 +368,14 @@ def risk(model: ModelName = "GRU-FIAPARCH", confidence: int = Query(99, ge=95, l
 
 @router.get("/risk/hybrid")
 def risk_hybrid(hybrid: HybridName = "GRU-FIAPARCH", date: str = ""):
-    df = test_frame()
+    df = predictions_frame()
     base = hybrid[4:]
     lam = float(data.lambdas().set_index("Hybrid").loc[hybrid, "Lambda"])
     if date:
         day = parse_day(date)
         match = df.loc[df.Date.eq(day)]
         if match.empty:
-            raise ApiError("Ngày đã chọn không thuộc tập Test.")
+            raise ApiError("Ngày đã chọn không có dự báo (chỉ từ phiên đầu tập Test đến phiên mới nhất).")
         row = match.iloc[0]
     else:
         row = df.iloc[-1]
@@ -310,20 +383,22 @@ def risk_hybrid(hybrid: HybridName = "GRU-FIAPARCH", date: str = ""):
     return {
         "hybrid": hybrid, "baseline_model": base, "date": f"{row.Date:%Y-%m-%d}",
         "baseline": baseline, "lambda": lam, "correction": value - baseline, "value": value,
-        "sigma_target": float(row.Sigma_Target),
+        "sigma_target": float(row.Sigma_Target), "row_period": row.Period, **period_info(),
         "dates": [f"{d:%Y-%m-%d}" for d in df.Date],
         "series": records(df[["Date", "Sigma_Target", base, hybrid]]),
     }
 
 
 @router.get("/risk/export")
-def risk_export(model: ModelName = "GRU-FIAPARCH", confidence: int = Query(99, ge=95, le=99), capital: float = Query(100_000_000, ge=0, le=1e15)):
+def risk_export(model: ModelName = "GRU-FIAPARCH", confidence: int = Query(99, ge=95, le=99), capital: float = Query(100_000_000, ge=0, le=1e15),
+                period: str = Query("all", pattern="^(all|test|live)$")):
     if confidence not in (95, 99):
         raise ApiError("Độ tin cậy chỉ nhận 95 hoặc 99.")
-    series = historical_var(test_frame(), model, (100 - confidence) / 100, min_sigma(), capital)
+    series = historical_var(period_frame(period), model, (100 - confidence) / 100, min_sigma(), capital)
     payload = series.to_csv(index=False).encode("utf-8-sig")
+    suffix = "" if period == "all" else f"_{period}"
     return Response(payload, media_type="text/csv",
-                    headers={"Content-Disposition": f'attachment; filename="var_{model}_{confidence}.csv"'})
+                    headers={"Content-Disposition": f'attachment; filename="var_{model}_{confidence}{suffix}.csv"'})
 
 
 @router.post("/forecast")

@@ -4,22 +4,24 @@
 <div x-data="historicalPage()" class="stack">
   <div class="page-head">
     <div><div class="eyebrow">Ngoài mẫu</div><h1>{{ page.title }}</h1><p>{{ page.purpose }}</p></div>
-    <span class="chip navy" x-show="res" x-cloak>{{ icon("calendar") }}<span x-text="res ? 'Tập Test: ' + VR.fmt.date(res.test_start) + ' – ' + VR.fmt.date(res.test_end) : ''"></span></span>
+    <span class="chip navy" x-show="res" x-cloak>{{ icon("calendar") }}<span x-text="res ? 'Giai đoạn dự báo: ' + VR.fmt.date(res.data_start) + ' – ' + VR.fmt.date(res.data_end) : ''"></span></span>
   </div>
 
   <div class="card">
-    <div class="form-row" style="grid-template-columns:auto 1fr 1fr auto">
+    <div class="form-row window-row">
       <div class="field"><span>Cửa sổ</span>
         <div class="segmented">
-          <button type="button" :class="{ on: preset === 'all' }" @click="setPreset('all')">Toàn bộ Test</button>
+          <button type="button" :class="{ on: preset === 'all' }" @click="setPreset('all')">Toàn bộ</button>
+          <button type="button" :class="{ on: preset === 'test' }" @click="setPreset('test')">Tập Test</button>
+          <button type="button" :class="{ on: preset === 'live' }" @click="setPreset('live')" :disabled="!liveCount">Sau Test</button>
           <button type="button" :class="{ on: preset === '6m' }" @click="setPreset('6m')">6 tháng cuối</button>
           <button type="button" :class="{ on: preset === '3m' }" @click="setPreset('3m')">3 tháng cuối</button>
         </div>
       </div>
       <label class="field"><span>Từ ngày</span><input class="input" type="date" x-model="start" :min="bounds[0]" :max="bounds[1]" @change="preset = ''; load()"></label>
       <label class="field"><span>Đến ngày</span><input class="input" type="date" x-model="end" :min="bounds[0]" :max="bounds[1]" @change="preset = ''; load()"></label>
-      <div></div>
     </div>
+    <p class="muted" style="margin:10px 0 0;font-size:.85rem" x-show="res" x-cloak x-text="res ? 'Tập Test của luận văn: ' + VR.fmt.date(res.test_start) + ' – ' + VR.fmt.date(res.test_end) + ' (' + res.test_sessions + ' phiên). ' + (res.live_sessions ? 'Sau Test: ' + VR.fmt.date(res.live_start) + ' – ' + VR.fmt.date(res.data_end) + ' (' + res.live_sessions + ' phiên mới, cùng bộ mô hình đã lưu, không huấn luyện lại).' : 'Chưa có phiên mới sau Test.') : ''"></p>
     <div class="field" style="margin-top:16px"><span>Mô hình hiển thị</span>
       <div class="legend-row">
         <template x-for="m in VR.MODELS" :key="m">
@@ -32,7 +34,7 @@
   </div>
 
   <div class="card">
-    <div class="card-head"><div><h2>Sigma dự báo và Sigma_Target</h2><p>Mặc định hiển thị 3 tháng gần nhất; bấm “Tất cả”, cuộn chuột hoặc kéo sang trái để xem xa hơn. Màu theo nhóm mô hình, kiểu nét phân biệt mô hình trong nhóm; đường xám là Sigma_Target.</p></div></div>
+    <div class="card-head"><div><h2>Sigma dự báo và Sigma_Target</h2><p>Mặc định hiển thị 3 tháng gần nhất; bấm “Tất cả”, cuộn chuột hoặc kéo sang trái để xem xa hơn. Màu theo nhóm mô hình, kiểu nét phân biệt mô hình trong nhóm; đường xám là Sigma_Target. Mũi tên “Sau Test” đánh dấu phiên đầu tiên ngoài tập Test.</p></div></div>
     <div x-ref="chart"></div>
     {{ note("Sigma_Target là proxy trong nghiên cứu, không phải volatility tiềm ẩn quan sát trực tiếp. Mỗi điểm là dự báo một phiên trước, dùng thông tin đến phiên liền trước.") }}
   </div>

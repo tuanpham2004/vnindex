@@ -38,8 +38,8 @@ Giao diện tiếng Việt. Dữ liệu gồm bộ nghiên cứu 04/01/2010 – 
 | **Thị trường** | Giá VN-Index, khối lượng, lợi suất log và volatility proxy. Bốn biểu đồ đồng bộ con trỏ và khung thời gian |
 | **Phương pháp** | Quy trình có hiệu ứng chuyển động. **"Hành trình của một phiên"** chạy một phiên Test thật từ đầu đến cuối: nến → biến mục tiêu Garman–Klass → cửa sổ đặc trưng 60×8 → mô hình → so với thực tế → VaR và vi phạm. Bước huấn luyện được ghi rõ là sơ đồ minh hoạ |
 | **Dự báo T+1** | Dashboard liên kết cho phiên kế tiếp: so sánh 8 mô hình, dự báo tại 60 ngày cutoff gần nhất, phân rã Hybrid, mô phỏng VaR, bảng chi tiết. Chọn một mô hình thì mọi khung cùng làm nổi bật mô hình đó; bấm một ngày thì cả trang chuyển về cutoff đó; khung nào cũng phóng to được |
-| **Dự báo lịch sử** | Dự báo trên tập Test so với `Sigma_Target`, kèm MSE/MAE theo cửa sổ. Mặc định mở 3 tháng gần nhất; zoom ra để xem toàn bộ |
-| **Quản trị rủi ro** | VaR 95%/99% kèm vi phạm, kiểm định Binomial/Kupiec/Christoffersen, mô phỏng một phiên (Lãi/Lỗ theo màu), xuất CSV, phân rã Hybrid |
+| **Dự báo lịch sử** | Dự báo một phiên trước so với `Sigma_Target` từ đầu tập Test đến phiên mới nhất (tập Test của luận văn và các phiên sau đó), kèm MSE/MAE theo cửa sổ và các nút Toàn bộ / Tập Test / Sau Test. Mặc định mở 3 tháng gần nhất |
+| **Quản trị rủi ro** | VaR 95%/99% kèm vi phạm, kiểm định Binomial/Kupiec/Christoffersen, mô phỏng một phiên (Lãi/Lỗ theo màu), xuất CSV, phân rã Hybrid. Giai đoạn backtest: Toàn bộ (mặc định), Tập Test (kết quả luận văn) hoặc Sau Test |
 | **Đánh giá mô hình** | MSE/MAE (Validation, Test), backtest VaR đã lưu, kiểm định Diebold–Mariano một phía có hiệu chỉnh Holm |
 | **Trợ lý AI** `BETA` | Hỏi đáp tiếng Việt. Chế độ nội bộ cho kết quả cố định; chế độ AI (Beta) diễn giải cùng các số liệu đó bằng ngôn ngữ tự nhiên ([chi tiết](#trợ-lý-ai-beta)) |
 
@@ -66,6 +66,8 @@ Màu thể hiện nhóm mô hình (kinh tế lượng = xanh thép, học sâu =
 ## Kết quả chính
 
 Tập Test, 390 phiên; đọc từ `results/`.
+
+Trang Dự báo lịch sử và Quản trị rủi ro được nối tiếp sau tập Test: với mỗi phiên sau 31/12/2025 trong `data/updates/`, bộ mô hình đã lưu cho sigma dự báo từ thông tin đến phiên liền trước (`PredictionEngine.replay`, không huấn luyện lại). `Actual_Return`, `Sigma_Target` và `rolling_mean` (trung bình 60 lợi suất trước đó) được tính đúng như các dòng Test đã lưu. Bản thân các dòng Test vẫn là `results/test_predictions.csv`, không đổi; trang Đánh giá mô hình vẫn giữ tập Test của luận văn.
 
 | Mô hình | MSE | MAE | Vi phạm VaR 99% (kỳ vọng 3,9) | Vi phạm VaR 95% (kỳ vọng 19,5) |
 |---|---|---|---|---|
@@ -178,7 +180,7 @@ Quyền: `contents: write` (để commit), `actions: write` (để gọi workflo
 | **worker** · Deploy Worker | Ghi `REPO`, `ALLOWED_ORIGIN` vào `worker/wrangler.toml`, deploy bằng wrangler và tải `DISPATCH_TOKEN` lên làm secret của Worker. Trả ra URL của Worker (hoặc biến `WORKER_URL`) | lỗi wrangler (bỏ qua nếu chưa có `CLOUDFLARE_API_TOKEN`) |
 | **build** · Kiểm tra sai số | `scripts/verify.py --models --risk`: chạy lại 390 phiên Test (sai số ≤ 1e-7) và tính lại backtest VaR | có bất kỳ chỗ lệch nào |
 | **build** · Dựng web | `scripts/build_static.py`. Khởi động ứng dụng FastAPI ngay trong tiến trình rồi lưu phản hồi API thành JSON: meta, tổng quan, thị trường, lịch sử, đánh giá, rủi ro (8 mô hình × 2 mức), hybrid, dữ liệu trợ lý, hành trình phiên, và dự báo T+1 cho mọi ngày cutoff. Dự báo theo cutoff được dùng lại từ `forecast.json` của web đang chạy nếu fingerprint khớp, nên chỉ tính thêm các ngày mới. Sau đó render 8 trang với `base=/vnindex` và chép tài nguyên tĩnh | lỗi API |
-| **build** · Kiểm tra đối chiếu | `scripts/check_static.py`: chạy web vừa dựng, mở bằng Chrome không giao diện và so sánh 198 request với ứng dụng FastAPI | có bất kỳ khác biệt nào |
+| **build** · Kiểm tra đối chiếu | `scripts/check_static.py`: chạy web vừa dựng, mở bằng Chrome không giao diện và so sánh 249 request với ứng dụng FastAPI | có bất kỳ khác biệt nào |
 | **build** · Tải artifact | `actions/upload-pages-artifact` | — |
 | **deploy** · Publish | `actions/deploy-pages` lên môi trường `github-pages` | chưa bật Pages |
 
@@ -231,7 +233,7 @@ Các mô hình là **artifact cố định**: `models/` chứa 5 mạng Keras, s
    - tính lại backtest VaR, phải khớp `results/var_backtest.csv`;
    - kiểm tra cấu trúc dữ liệu và chạy bộ câu hỏi mẫu của trợ lý.
 2. **Môi trường ghim phiên bản:** `requirements.txt` ghim numpy, pandas, scipy, scikit-learn 1.6.1, keras 3.13.2 và torch 2.15.0 (đúng các phiên bản dùng khi lưu artifact).
-3. **Kiểm tra đối chiếu** (`scripts/check_static.py`): mở web tĩnh vừa dựng bằng trình duyệt thật và so sánh **198 request** với ứng dụng FastAPI. Các request gồm dự báo ở nhiều ngày cutoff, rủi ro cho mọi mô hình × độ tin cậy với nhiều mức vốn, hybrid, cửa sổ lịch sử, VaR, hành trình phiên và câu trả lời của trợ lý. Lệch bất kỳ chỗ nào thì không publish.
+3. **Kiểm tra đối chiếu** (`scripts/check_static.py`): mở web tĩnh vừa dựng bằng trình duyệt thật và so sánh **249 request** với ứng dụng FastAPI. Các request gồm dự báo ở nhiều ngày cutoff, rủi ro cho mọi mô hình × độ tin cậy với nhiều mức vốn, hybrid, cửa sổ lịch sử, VaR, hành trình phiên và câu trả lời của trợ lý. Lệch bất kỳ chỗ nào thì không publish.
 4. **Kiểm tra dữ liệu trước khi dùng:**
    - phiên mới phải khớp hoàn toàn ở các phiên trùng với dữ liệu đã lưu;
    - phải qua đúng bước kiểm tra của luận văn;

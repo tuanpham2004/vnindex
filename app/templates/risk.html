@@ -3,8 +3,8 @@
 {% block content %}
 <div x-data="riskPage()" class="stack">
   <div class="page-head">
-    <div><div class="eyebrow">Ngoài mẫu Test</div><h1>{{ page.title }}</h1><p>{{ page.purpose }} Giả định lợi suất log có phân phối chuẩn có điều kiện.</p></div>
-    <span class="chip navy" x-show="res" x-cloak>{{ icon("calendar") }}<span x-text="res ? 'Test: ' + VR.fmt.date(res.period[0]) + ' – ' + VR.fmt.date(res.period[1]) + ' · ' + res.summary.N + ' phiên' : ''"></span></span>
+    <div><div class="eyebrow">Ngoài mẫu</div><h1>{{ page.title }}</h1><p>{{ page.purpose }} Giả định lợi suất log có phân phối chuẩn có điều kiện.</p></div>
+    <span class="chip navy" x-show="res" x-cloak>{{ icon("calendar") }}<span x-text="res ? periodText + ': ' + VR.fmt.date(res.period[0]) + ' – ' + VR.fmt.date(res.period[1]) + ' · ' + res.summary.N + ' phiên' : ''"></span></span>
   </div>
 
   <div class="card">
@@ -17,11 +17,19 @@
       <div class="field"><span>Độ tin cậy VaR</span>
         <div class="segmented"><button type="button" :class="{ on: confidence === 95 }" @click="confidence = 95; load()">95%</button><button type="button" :class="{ on: confidence === 99 }" @click="confidence = 99; load()">99%</button></div>
       </div>
+      <div class="field"><span>Giai đoạn backtest</span>
+        <div class="segmented">
+          <button type="button" :class="{ on: period === 'all' }" @click="setPeriod('all')">Toàn bộ</button>
+          <button type="button" :class="{ on: period === 'test' }" @click="setPeriod('test')">Tập Test</button>
+          <button type="button" :class="{ on: period === 'live' }" @click="setPeriod('live')" :disabled="res && !res.live_sessions">Sau Test</button>
+        </div>
+      </div>
       <label class="field"><span>Vốn mô phỏng (VND)</span>
         <input class="input num" inputmode="numeric" :value="capitalText" @input="onCapital($event)">
       </label>
     </div>
-    {{ note("Dữ liệu Test lịch sử, không phải dự báo thị trường hiện tại. Dự báo mới và VaR T+1 nằm ở trang Dự báo T+1.") }}
+    <p class="muted" style="margin:10px 0 0;font-size:.85rem" x-show="res" x-cloak x-text="res ? 'Tập Test của luận văn: ' + VR.fmt.date(res.test_start) + ' – ' + VR.fmt.date(res.test_end) + ' (' + res.test_sessions + ' phiên). ' + (res.live_sessions ? 'Sau Test: ' + VR.fmt.date(res.live_start) + ' – ' + VR.fmt.date(res.data_end) + ' (' + res.live_sessions + ' phiên mới).' : 'Chưa có phiên mới sau Test.') : ''"></p>
+    {{ note("Backtest trên các phiên đã có kết quả thực tế: mỗi ngưỡng VaR dùng sigma dự báo từ thông tin đến phiên liền trước (cùng bộ mô hình đã lưu, không huấn luyện lại). Các phiên sau Test được tính đúng như notebook luận văn. Kết quả của luận văn là chế độ “Tập Test”; VaR cho phiên kế tiếp nằm ở trang Dự báo T+1.") }}
   </div>
 
   <div class="tabs" role="tablist">
@@ -45,10 +53,10 @@
       <div class="card-head"><div><h2>Lợi suất thực tế và ngưỡng VaR</h2><p x-text="res ? violations + ' vi phạm · ' + res.model + ' · VaR ' + res.confidence + '%' : ''"></p></div>
       </div>
       <div x-ref="varChart"></div>
-      {{ note("Chấm đỏ là phiên vi phạm. Bấm vào một ngày trên biểu đồ để xem mô phỏng phiên đó bên dưới. Zoom chỉ thay đổi vùng hiển thị, không thay đổi các kiểm định trên toàn bộ tập Test. Kết luận Kupiec là cảnh báo từ backtest, không phải tín hiệu giao dịch; không bác bỏ H0 không chứng minh mô hình luôn chính xác.") }}
+      {{ note("Chấm đỏ là phiên vi phạm. Bấm vào một ngày trên biểu đồ để xem mô phỏng phiên đó bên dưới. Zoom chỉ thay đổi vùng hiển thị, không thay đổi các kiểm định trên toàn bộ giai đoạn đã chọn. Kết luận Kupiec là cảnh báo từ backtest, không phải tín hiệu giao dịch; không bác bỏ H0 không chứng minh mô hình luôn chính xác.") }}
     </div>
     <div class="card">
-      <div class="card-head"><div><h2>Mô phỏng tại một phiên Test</h2><p>Khoản đầu tư bám sát VN-Index, vốn cố định cho mỗi phiên</p></div>
+      <div class="card-head"><div><h2>Mô phỏng tại một phiên</h2><p>Khoản đầu tư bám sát VN-Index, vốn cố định cho mỗi phiên</p></div>
         <div style="display:flex;gap:10px;align-items:end;flex-wrap:wrap">
           <label class="field" style="width:200px"><span>Ngày dự báo</span>
             <select class="input" x-model="sessionDate">
@@ -81,7 +89,7 @@
       <div class="chart" x-ref="hitChart"></div>
     </div>
     <div class="card">
-      <div class="card-head"><div><h2>So sánh 8 mô hình trên toàn bộ Test</h2><p>p-value; mức ý nghĩa 5%</p></div></div>
+      <div class="card-head"><div><h2 x-text="'So sánh 8 mô hình · ' + (periodText || 'toàn bộ giai đoạn')"></h2><p>p-value; mức ý nghĩa 5%</p></div></div>
       <div class="table-wrap">
         <table class="data">
           <thead><tr><th>Mô hình</th><th class="num">Vi phạm</th><th class="num">Kỳ vọng</th><th class="num">Tỷ lệ</th><th class="num">Binomial</th><th class="num">Kupiec</th><th class="num">Independence</th><th class="num">Cond. Coverage</th></tr></thead>
@@ -132,9 +140,9 @@
             <template x-for="h in ['GRU-GARCH','GRU-APARCH','GRU-FIAPARCH']" :key="h"><button type="button" :class="{ on: hybrid === h }" @click="hybrid = h; loadHybrid()" x-text="h"></button></template>
           </div>
         </div>
-        <label class="field"><span>Phiên Test</span>
+        <label class="field"><span>Phiên</span>
           <select class="input" x-model="hybridDate" @change="loadHybrid()">
-            <template x-for="d in dates" :key="d"><option :value="d" x-text="VR.fmt.date(d)" :selected="d === hybridDate"></option></template>
+            <template x-for="d in (hy ? hy.dates : [])" :key="d"><option :value="d" x-text="VR.fmt.date(d)" :selected="d === hybridDate"></option></template>
           </select>
         </label>
       </div>
@@ -152,7 +160,7 @@
         {{ note("Hiệu chỉnh quan sát = Hybrid − Baseline; bằng Lambda × residual dự báo nếu không bị chặn tại sigma tối thiểu. Residual thô của phiên mới được hiển thị ở trang Dự báo T+1.") }}
       </div>
       <div class="card">
-        <div class="card-head"><div><h2>Chuỗi trên tập Test</h2><p>Sigma_Target, baseline và hybrid</p></div></div>
+        <div class="card-head"><div><h2>Chuỗi Test và sau Test</h2><p>Sigma_Target, baseline và hybrid</p></div></div>
         <div x-ref="hybridSeries"></div>
         {{ note("Sigma_Target là proxy volatility trong nghiên cứu, không phải volatility tiềm ẩn quan sát trực tiếp.") }}
       </div>

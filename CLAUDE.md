@@ -74,11 +74,11 @@ app/
 scripts/
   verify.py          regression gate (data, risk, models replay ≤1e-7, assistant). Flags: --models --risk
   build_static.py    builds site/ from TestClient responses (see §4)
-  check_static.py    parity gate: serves site/, headless Chrome (Playwright), compares 198 requests with FastAPI
+  check_static.py    parity gate: serves site/, headless Chrome (Playwright), compares 249 requests with FastAPI
   update_prices.py   fetch + validate + write new sessions (used by update-prices.yml)
   screenshots.py     docs/screenshots/*.png
 worker/              Cloudflare Worker (src/index.js, wrangler.toml)
-tests/               pytest: test_api.py, test_updates.py, test_regression.py (61 tests); conftest sets VNRISK_WARMUP=0
+tests/               pytest: test_api.py, test_updates.py, test_regression.py (62 tests); conftest sets VNRISK_WARMUP=0
 models/ data/ results/   thesis artefacts (binary/CSV — do not regenerate)
 Dockerfile, run.ps1  full FastAPI app (GHCR image) / one-click local start on Windows
 README.md, README.vi.md  English + Vietnamese docs (keep both in sync)
@@ -112,7 +112,7 @@ Python script (or use the Edit tool) instead.
 
 `scripts/build_static.py` runs the FastAPI app in-process and dumps JSON to `site/data/`:
 meta (+ `z`, `update` block with worker_url), overview, market, historical, evaluation,
-risk/{model}_{95|99}.json (capital = 1; browser scales VND linearly), hybrid/*, journey/*,
+risk/{model}_{95|99}[_test|_live].json (capital = 1; browser scales VND linearly; no suffix = all), hybrid/*, journey/*,
 assistant.json, and **forecast.json** = T+1 forecast for every cutoff from validation_end to the
 latest session (~614).
 
@@ -197,3 +197,8 @@ The static page polls `/status` every 5 s after "Cập nhật giá mới nhất"
 - Line endings normalised to LF via `.gitattributes` (`*.ps1` stays CRLF).
 - Base Volume changes units around Q1 2025 — a quirk of the thesis data, not a bug.
 - The assistant defaults to `history_end` (latest session), not the 2025-12-31 Test end.
+- Historical/Risk use `predictions_frame()` (routes.py): Test rows = test_predictions.csv unchanged + sessions
+  after Test via `state.replay` (Period="live"). `rolling_mean` = mean of the PREVIOUS 60 returns
+  (`r.shift(1).rolling(60)`), which matches the stored CSV column (~1e-18) and the T+1 `mu`.
+  `/api/risk` and `/api/risk/export` take `period=all|test|live` (default all). Evaluation, journey, assistant
+  stay on `test_frame()` (thesis Test only).

@@ -117,9 +117,14 @@ def build_data(client, out, worker_url, reuse_from=""):
     dump(data / "evaluation.json", evaluation)
 
     # Risk: capital = 1, the browser scales the VND columns (both are linear in capital).
+    # One file per period: {model}_{conf}.json = all sessions, _test = thesis Test set, _live = sessions after Test.
     for model in MODELS:
         for conf in (95, 99):
-            dump(data / "risk" / f"{model}_{conf}.json", get(client, f"/api/risk?model={model}&confidence={conf}&capital=1"))
+            whole = get(client, f"/api/risk?model={model}&confidence={conf}&capital=1")
+            dump(data / "risk" / f"{model}_{conf}.json", whole)
+            dump(data / "risk" / f"{model}_{conf}_test.json", get(client, f"/api/risk?model={model}&confidence={conf}&capital=1&period=test"))
+            if whole["live_sessions"]:
+                dump(data / "risk" / f"{model}_{conf}_live.json", get(client, f"/api/risk?model={model}&confidence={conf}&capital=1&period=live"))
     for hybrid in HYBRIDS:
         dump(data / "hybrid" / f"{hybrid}.json", get(client, f"/api/risk/hybrid?hybrid={hybrid}"))
 
